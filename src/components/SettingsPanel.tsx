@@ -58,7 +58,7 @@ const TABS = [
   { id: 'audio', label: 'Áudio e microfone', icon: Volume2 },
   { id: 'conta', label: 'Conta e segurança', icon: ShieldCheck },
   { id: 'acessibilidade', label: 'Acessibilidade', icon: Accessibility },
-  { id: 'dono', label: 'Painel do dono', icon: Crown },
+  { id: 'dono', label: 'Painel do criador', icon: Crown },
 ] as const;
 
 function Toggle({
@@ -168,7 +168,7 @@ export function SettingsPanel(props: SettingsPanelProps) {
   const [micLevel, setMicLevel] = useState<number | null>(null);
   const micStopRef = useRef<(() => void) | null>(null);
 
-  // Dono
+  // Criador
   const [ownerQuery, setOwnerQuery] = useState('');
   const [ownerUsers, setOwnerUsers] = useState<
     { id: string; name: string; handle: string; avatarUrl?: string; avatarColor: string; verified: boolean; isOwner: boolean }[]
@@ -738,7 +738,7 @@ export function SettingsPanel(props: SettingsPanelProps) {
           {tab === 'dono' && user.isOwner && (
             <>
               <div className="rounded-2xl bg-amber-400/10 border border-amber-400/30 p-4 text-sm text-amber-100">
-                👑 Você é o <strong>dono do PlayVoice</strong>. Só você pode colocar ou tirar o selo
+                👑 Você é o <strong>criador do PlayVoice</strong>. Só você pode colocar ou tirar o selo
                 azul de verificado de qualquer pessoa.
               </div>
               <input

@@ -1,5 +1,5 @@
 // Teste do PLAYVOICE 2.0 em Chromium headless (viewport de celular).
-// Sobe o servidor de produção local, cadastra o dono pela tela, navega
+// Sobe o servidor de produção local, cadastra o criador pela tela, navega
 // pelas telas principais, aplica tema + papel de parede e salva prints.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -140,7 +140,7 @@ try {
     } catch {}
     await sleep(500);
   }
-  // Cadastra o dono pela API real e injeta o snapshot real na página
+  // Cadastra o criador pela API real e injeta o snapshot real na página
   // (o Chromium do sandbox não tem rede; o servidor é testado à parte).
   const reg = await (await fetch(`http://127.0.0.1:${PORT}/api/account/register`, {
     method: 'POST',
@@ -152,7 +152,7 @@ try {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ challengeId: reg.challengeId, code: reg.mailCode }),
   })).json();
-  check('dono cadastrado pela API p/ o teste visual', Boolean(verified.token) && verified.user.verified === true);
+  check('criador cadastrado pela API p/ o teste visual', Boolean(verified.token) && verified.user.verified === true);
   const snapshot = await (await fetch(`http://127.0.0.1:${PORT}/api/bootstrap`, {
     headers: { Authorization: `Bearer ${verified.token}` },
   })).json();
@@ -207,7 +207,7 @@ try {
     };
   `;
   await page.launch(inject);
-  check('home carrega com a conta do dono', await page.waitText('Toca do Squad'));
+  check('home carrega com a conta do criador', await page.waitText('Toca do Squad'));
   await sleep(1200);
   await page.shot('01-home.png');
   const homeText = await page.text();
@@ -230,7 +230,7 @@ try {
   await page.clickNav('Perfil');
   check('configurações abrem no perfil', await page.waitText('Histórico de atividade') || await page.waitText('Salvar perfil'));
   const hasBadge = await page.eval(`Boolean(document.querySelector('svg[aria-label="Verificado"]'))`);
-  check('selo de verificado do dono aparece', hasBadge);
+  check('selo de verificado do criador aparece', hasBadge);
   await page.shot('02-perfil-verificado.png');
 
   // aparência: tema + papel de parede

@@ -155,7 +155,7 @@ function buildInitialState(): PersistedState {
       avatarColor: '#4F7CFF',
       status: 'online',
       activity: 'Organizando o squad',
-      bio: 'Dono do PlayVoice. Bora jogar!',
+      bio: 'Criador do PlayVoice. Bora jogar!',
       verified: true,
       isOwner: true,
       createdAt: now - 86400000 * 30,

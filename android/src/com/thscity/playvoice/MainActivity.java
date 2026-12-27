@@ -78,7 +78,7 @@ public class MainActivity extends Activity {
         settings.setSupportZoom(false);
         settings.setBuiltInZoomControls(false);
         settings.setCacheMode(WebSettings.LOAD_DEFAULT);
-        settings.setUserAgentString(settings.getUserAgentString() + " PlayVoice-Android/2.0.0");
+        settings.setUserAgentString(settings.getUserAgentString() + " PlayVoice-Android/2.0.1");
 
         webView.addJavascriptInterface(new NativeBridge(), "PlayVoiceNative");
 

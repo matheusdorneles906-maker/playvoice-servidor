@@ -1,5 +1,5 @@
-// Selo de verificado azul do PlayVoice (mesmo estilo da imagem do dono:
-// estrela/selo azul com check branco). Só o dono concede — imposto no servidor.
+// Selo de verificado azul do PlayVoice (mesmo estilo da imagem do criador:
+// estrela/selo azul com check branco). Só o criador concede — imposto no servidor.
 function sealPoints(points = 12, outer = 50, inner = 41, cx = 50, cy = 50): string {
   const pts: string[] = [];
   for (let i = 0; i < points * 2; i++) {
@@ -37,7 +37,7 @@ export function VerifiedBadge({ size = 16, title = 'Verificado' }: { size?: numb
 export function OwnerBadge() {
   return (
     <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-400/20 text-amber-300 text-[10px] font-bold tracking-wide">
-      👑 DONO
+      👑 CRIADOR
     </span>
   );
 }

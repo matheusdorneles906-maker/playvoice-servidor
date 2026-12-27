@@ -117,13 +117,13 @@ try {
     if (!health) await sleep(500);
   }
   check('health responde', Boolean(health?.ok), JSON.stringify(health));
-  check('health é PlayVoice 2.0', health?.app === 'playvoice' && health?.version === '2.0.0');
+  check('health é PlayVoice 2.0', health?.app === 'playvoice' && health?.version === '2.0.1');
 
-  // Dono: primeira conta (Matheus) nasce dona verificada
+  // Criador: primeira conta (Matheus) nasce criador verificado
   const owner = await register('Matheus', 'matheus', 'matheus@teste.com');
-  check('dono cadastra', owner.status === 200 && Boolean(owner.data.token), JSON.stringify(owner.data));
-  check('dono nasce verificado', owner.data.user?.verified === true);
-  check('dono nasce dono', owner.data.user?.isOwner === true);
+  check('criador cadastra', owner.status === 200 && Boolean(owner.data.token), JSON.stringify(owner.data));
+  check('criador nasce verificado', owner.data.user?.verified === true);
+  check('criador nasce criador', owner.data.user?.isOwner === true);
   const ownerToken = owner.data.token;
   const ownerId = owner.data.user.id;
 
@@ -142,7 +142,7 @@ try {
     method: 'POST',
     body: { name: 'Matheus Oficial', handle: 'matheusoficial', email: 'fake@teste.com', password: 'senha123' },
   });
-  check('imitar o dono recusado', impersonate.status === 403, JSON.stringify(impersonate.data));
+  check('imitar o criador recusado', impersonate.status === 403, JSON.stringify(impersonate.data));
 
   const friend = await register('Ana Clara Souza', 'aninha', 'ana@teste.com');
   check('segunda conta cadastra', friend.status === 200 && Boolean(friend.data.token));
@@ -150,7 +150,7 @@ try {
   const friendToken = friend.data.token;
   const friendId = friend.data.user.id;
 
-  // Verificado: usuário comum NÃO concede; dono concede
+  // Verificado: usuário comum NÃO concede; criador concede
   const commonTry = await api('/api/owner/verified', {
     method: 'POST',
     token: friendToken,
@@ -162,15 +162,15 @@ try {
     token: ownerToken,
     body: { userId: friendId, verified: true },
   });
-  check('dono concede verificado', grant.status === 200 && grant.data.user?.verified === true);
+  check('criador concede verificado', grant.status === 200 && grant.data.user?.verified === true);
   const ownerList = await api('/api/owner/users?q=aninha', { token: ownerToken });
-  check('painel do dono lista e mostra selo', ownerList.data.users?.[0]?.verified === true);
+  check('painel do criador lista e mostra selo', ownerList.data.users?.[0]?.verified === true);
   const commonList = await api('/api/owner/users', { token: friendToken });
-  check('painel do dono bloqueado p/ comum', commonList.status === 403);
+  check('painel do criador bloqueado p/ comum', commonList.status === 403);
 
   // Bootstrap personalizado
   const boot = await api('/api/bootstrap', { token: ownerToken });
-  check('bootstrap traz servidores do dono', boot.data.servers?.length >= 3);
+  check('bootstrap traz servidores do criador', boot.data.servers?.length >= 3);
   check('bootstrap traz servidores públicos p/ descobrir', Array.isArray(boot.data.publicServers));
 
   // Amigos
@@ -226,7 +226,7 @@ try {
   check('senha certa libera', rightPass.status === 200);
 
   // WebSocket: 2 clientes, chat, DM, chamada, voz
-  const a = new Client('dono');
+  const a = new Client('criador');
   const b = new Client('amiga');
   await a.connect(ownerToken);
   await b.connect(friendToken);
@@ -252,7 +252,7 @@ try {
   const dmReact = await a.waitFor('dm:updated');
   check('reação na DM volta', dmReact.message?.reactions?.[0]?.emoji === '🔥');
 
-  // Chamada: dono liga, amiga aceita (entra na sala de voz da chamada)
+  // Chamada: criador liga, amiga aceita (entra na sala de voz da chamada)
   b.clear();
   a.clear();
   a.send('call:invite', { toUserIds: [friendId] });
@@ -319,7 +319,7 @@ try {
   const leave = await api(`/api/servers/${serverId}/leave`, { method: 'POST', token: friendToken });
   check('sair do servidor', leave.status === 200);
   const del = await api(`/api/servers/${serverId}`, { method: 'DELETE', token: ownerToken });
-  check('dono exclui servidor', del.status === 200);
+  check('criador exclui servidor', del.status === 200);
 } catch (err) {
   fail++;
   console.log('FAIL  exceção: ' + (err?.stack || err));

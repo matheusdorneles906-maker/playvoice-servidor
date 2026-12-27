@@ -366,7 +366,7 @@ function removeFromVoice(userId: string, channelId: string): void {
 }
 
 
-// ---------- Nomes únicos + dono/verificado (PLAYVOICE 2.0) ----------
+// ---------- Nomes únicos + criador/verificado (PLAYVOICE 2.0) ----------
 function normalizeNameKey(value: string): string {
   return value
     .toLowerCase()
@@ -395,14 +395,14 @@ function findNameClash(
   }
   return null;
 }
-// Anti-imitação: ninguém se passa pelo dono ou pela equipe
+// Anti-imitação: ninguém se passa pelo criador ou pela equipe
 function looksLikeImpersonation(name: string, handle: string): boolean {
   const nameKey = normalizeNameKey(name);
   const handleKey = normalizeHandleKey(handle);
   const owner = store.state.ownerUserId
     ? store.state.users.find((u) => u.id === store.state.ownerUserId)
     : undefined;
-  const reserved = ['matheus', 'playvoice', 'dono', 'oficial', 'admin', 'administrador', 'equipe', 'suporte'];
+  const reserved = ['matheus', 'playvoice', 'dono', 'criador', 'criadora', 'oficial', 'admin', 'administrador', 'equipe', 'suporte'];
   if (owner) {
     reserved.push(normalizeNameKey(owner.name), normalizeHandleKey(owner.handle));
   }
@@ -784,7 +784,7 @@ app.put('/api/spotify/player/volume', async (req, res) => {
 // ---------- Connectivity Health Check & Account Auth Routes ----------
 
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, app: 'playvoice', version: '2.0.0', serverTime: Date.now() });
+  res.json({ ok: true, app: 'playvoice', version: '2.0.1', serverTime: Date.now() });
 });
 
 app.post('/api/account/register', (req, res) => {
@@ -835,7 +835,7 @@ app.post('/api/account/register', (req, res) => {
   }
   if (!claimingSeedHost && !isFirstAccount && looksLikeImpersonation(name, cleanText(req.body?.handle, 24))) {
     res.status(403).json({
-      error: 'Esse nome imita o dono ou a equipe do PlayVoice. Escolha um nome só seu.',
+      error: 'Esse nome imita o criador ou a equipe do PlayVoice. Escolha um nome só seu.',
     });
     return;
   }
@@ -965,7 +965,7 @@ app.post('/api/account/verify', (req, res) => {
       res.status(409).json({ error: 'Este e-mail já foi cadastrado.' });
       return;
     }
-    // DONO: a primeira conta criada no servidor novo vira dona verificada.
+    // CRIADOR: a primeira conta criada no servidor novo vira a conta do criador verificada.
     // (Ou a conta cujo @usuário bater com OWNER_USERNAME no servidor.)
     const ownerUsername = (process.env['OWNER_USERNAME'] || '').trim().toLowerCase();
     const becomesOwner = Boolean(
@@ -983,7 +983,7 @@ app.post('/api/account/verify', (req, res) => {
     );
     let userId: string;
     if (claimingSeedHost && seedHost) {
-      // Matheus assume o perfil de dono que já vem no app (servidores dele inclusos)
+      // Matheus assume o perfil de criador que já vem no app (servidores dele inclusos)
       userId = seedHost.id;
       seedHost.name = challenge.pendingUser.name;
       seedHost.handle = challenge.pendingUser.handle;
@@ -1001,7 +1001,7 @@ app.post('/api/account/verify', (req, res) => {
         handle: challenge.pendingUser.handle,
         avatarColor: challenge.pendingUser.avatarColor,
         status: 'online',
-        activity: becomesOwner ? 'Dono do PlayVoice' : 'Novo no PlayVoice',
+        activity: becomesOwner ? 'Criador do PlayVoice' : 'Novo no PlayVoice',
         bio: '',
         createdAt: now,
         verified: becomesOwner,
@@ -1011,7 +1011,7 @@ app.post('/api/account/verify', (req, res) => {
     }
     if (becomesOwner) {
       store.state.ownerUserId = userId;
-      // Servidores de exemplo passam para o dono de verdade
+      // Servidores de exemplo passam para o criador de verdade
       for (const srv of store.state.servers) {
         if (srv.ownerId === 'usr_host' && userId !== 'usr_host') {
           srv.ownerId = userId;
@@ -1268,7 +1268,7 @@ app.post('/api/profile', (req, res) => {
   }
   if (!isOwnerAccount(user.id) && looksLikeImpersonation(name, handle)) {
     res.status(403).json({
-      error: 'Esse nome imita o dono ou a equipe do PlayVoice. Escolha um nome só seu.',
+      error: 'Esse nome imita o criador ou a equipe do PlayVoice. Escolha um nome só seu.',
     });
     return;
   }
@@ -1818,7 +1818,7 @@ app.patch('/api/servers/:serverId', (req, res) => {
     return;
   }
   if (srv.ownerId !== user.id && !store.hasPermission(srv, user.id, 'admin')) {
-    res.status(403).json({ error: 'Só o dono ou um administrador pode editar o servidor.' });
+    res.status(403).json({ error: 'Só o criador ou um administrador pode editar o servidor.' });
     return;
   }
   if (typeof req.body?.name === 'string' && req.body.name.trim()) {
@@ -1848,7 +1848,7 @@ app.delete('/api/servers/:serverId', (req, res) => {
     return;
   }
   if (srv.ownerId !== user.id) {
-    res.status(403).json({ error: 'Só o dono pode excluir o servidor.' });
+    res.status(403).json({ error: 'Só o criador pode excluir o servidor.' });
     return;
   }
   const memberIds = Object.keys(srv.memberRoleIds);
@@ -1873,7 +1873,7 @@ app.post('/api/servers/:serverId/leave', (req, res) => {
     return;
   }
   if (srv.ownerId === user.id) {
-    res.status(400).json({ error: 'O dono não pode sair: exclua o servidor ou continue nele.' });
+    res.status(400).json({ error: 'O criador não pode sair: exclua o servidor ou continue nele.' });
     return;
   }
   delete srv.memberRoleIds[user.id];
@@ -1893,7 +1893,7 @@ app.post('/api/servers/:serverId/kick', (req, res) => {
     return;
   }
   if (srv.ownerId !== user.id && !store.hasPermission(srv, user.id, 'admin')) {
-    res.status(403).json({ error: 'Só o dono ou um administrador pode remover membros.' });
+    res.status(403).json({ error: 'Só o criador ou um administrador pode remover membros.' });
     return;
   }
   if (memberId === srv.ownerId || memberId === user.id) {
@@ -2154,11 +2154,11 @@ app.post('/api/reports', (req, res) => {
 });
 
 
-// Painel do dono: SÓ o dono coloca/tirar verificado (admin de servidor NÃO pode)
+// Painel do criador: SÓ o criador coloca/tirar verificado (admin de servidor NÃO pode)
 app.get('/api/owner/users', (req, res) => {
   const user = getRequestUser(req);
   if (!user || !isOwnerAccount(user.id)) {
-    res.status(403).json({ error: 'Só o dono do PlayVoice pode acessar este painel.' });
+    res.status(403).json({ error: 'Só o criador do PlayVoice pode acessar este painel.' });
     return;
   }
   const q = normalizeNameKey(cleanText(req.query['q'], 40));
@@ -2176,7 +2176,7 @@ app.get('/api/owner/users', (req, res) => {
 app.post('/api/owner/verified', (req, res) => {
   const user = getRequestUser(req);
   if (!user || !isOwnerAccount(user.id)) {
-    res.status(403).json({ error: 'Só o dono do PlayVoice pode conceder o selo de verificado.' });
+    res.status(403).json({ error: 'Só o criador do PlayVoice pode conceder o selo de verificado.' });
     return;
   }
   const target =
@@ -2199,7 +2199,7 @@ app.post('/api/owner/verified', (req, res) => {
       targetUserId: target.id,
       kind: 'server',
       title: 'Você foi verificado! ✔',
-      body: 'O dono do PlayVoice colocou o selo azul no seu perfil.',
+      body: 'O criador do PlayVoice colocou o selo azul no seu perfil.',
     });
   }
   res.json({ ok: true, user: { id: target.id, name: target.name, handle: target.handle, verified: target.verified } });
