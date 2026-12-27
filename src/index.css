@@ -140,6 +140,11 @@
   --pv-text: #f5f0ff;
   --pv-muted: #b8a6d9;
   --pv-font-scale: 1;
+  /* Área segura: nada atrás da barra de status/nav do Android.
+     No APK o wrapper nativo já aplica os insets; env() cobre o navegador. */
+  --pv-safe-top: env(safe-area-inset-top, 0px);
+  --pv-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --pv-bottomnav-h: 76px;
 }
 html { font-size: calc(16px * var(--pv-font-scale)); }
 body { background: var(--pv-bg); color: var(--pv-text); }

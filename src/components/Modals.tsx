@@ -49,7 +49,7 @@ export function CreateOrJoinServerModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4 pt-[calc(1rem+env(safe-area-inset-top))] pb-[calc(1rem+env(safe-area-inset-bottom))] overflow-y-auto">
       <form
         onSubmit={handleSubmit}
         className="w-full max-w-md rounded-2xl bg-[#161A23] border border-white/[0.1] p-6 space-y-5 shadow-2xl"
@@ -243,7 +243,7 @@ export function CreateChannelModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4 pt-[calc(1rem+env(safe-area-inset-top))] pb-[calc(1rem+env(safe-area-inset-bottom))] overflow-y-auto">
       <form
         onSubmit={handleSubmit}
         className="w-full max-w-md rounded-2xl bg-[#161A23] border border-white/[0.1] p-6 space-y-5 shadow-2xl"
@@ -382,7 +382,7 @@ export function ProfileModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4 pt-[calc(1rem+env(safe-area-inset-top))] pb-[calc(1rem+env(safe-area-inset-bottom))] overflow-y-auto">
       <form
         onSubmit={handleSubmit}
         className="w-full max-w-md rounded-2xl bg-[#161A23] border border-white/[0.1] p-6 space-y-4 shadow-2xl"

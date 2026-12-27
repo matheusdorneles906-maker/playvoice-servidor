@@ -11,7 +11,7 @@ export function OfflineOverlay({ checking, onRetry }: OfflineOverlayProps) {
       role="alertdialog"
       aria-modal="true"
       aria-label="Conectando ao PlayVoice…"
-      className="fixed inset-0 z-[100] bg-[#0B0D12]/95 backdrop-blur-sm flex items-center justify-center p-6"
+      className="fixed inset-0 z-[100] bg-[#0B0D12]/95 backdrop-blur-sm flex items-center justify-center p-6 pt-[calc(1.5rem+env(safe-area-inset-top))] pb-[calc(1.5rem+env(safe-area-inset-bottom))]"
     >
       <div className="w-full max-w-sm rounded-2xl bg-[#161A23] border border-white/[0.1] p-7 text-center space-y-5 shadow-2xl">
         <div className="h-14 w-14 rounded-2xl bg-rose-500/15 text-rose-400 flex items-center justify-center mx-auto">

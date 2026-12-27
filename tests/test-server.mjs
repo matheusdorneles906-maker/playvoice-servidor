@@ -117,13 +117,13 @@ try {
     if (!health) await sleep(500);
   }
   check('health responde', Boolean(health?.ok), JSON.stringify(health));
-  check('health é PlayVoice 2.0', health?.app === 'playvoice' && health?.version === '2.0.1');
+  check('health é PlayVoice 2.0', health?.app === 'playvoice' && health?.version === '2.0.2');
 
   // Criador: primeira conta (Matheus) nasce criador verificado
   const owner = await register('Matheus', 'matheus', 'matheus@teste.com');
-  check('criador cadastra', owner.status === 200 && Boolean(owner.data.token), JSON.stringify(owner.data));
-  check('criador nasce verificado', owner.data.user?.verified === true);
-  check('criador nasce criador', owner.data.user?.isOwner === true);
+  check('conta do Matheus cadastra', owner.status === 200 && Boolean(owner.data.token), JSON.stringify(owner.data));
+  check('nada automático: nasce SEM verificado', !owner.data.user?.verified);
+  check('nada automático: nasce SEM cargo de criador', !owner.data.user?.isOwner);
   const ownerToken = owner.data.token;
   const ownerId = owner.data.user.id;
 
@@ -149,6 +149,21 @@ try {
   check('segunda conta não nasce verificada', !friend.data.user?.verified);
   const friendToken = friend.data.token;
   const friendId = friend.data.user.id;
+
+  // CRIADOR reivindicado no Admin: vincula só pra ele e BLOQUEIA a função
+  const statusBefore = await api('/api/admin/status', { token: ownerToken });
+  check('antes de reivindicar: sem criador', statusBefore.data.claimed === false && statusBefore.data.isOwner === false);
+  const claimWrong = await api('/api/owner/claim', { method: 'POST', token: ownerToken, body: { name: 'Outro Nome', handle: 'outro' } });
+  check('reivindicar com nome diferente da conta recusado', claimWrong.status === 400);
+  const claim = await api('/api/owner/claim', { method: 'POST', token: ownerToken, body: { name: 'Matheus', handle: 'matheus' } });
+  check('reivindicar criador pelo Admin funciona', claim.status === 200 && claim.data.user?.isOwner === true, JSON.stringify(claim.data));
+  check('reivindicar NÃO dá verificado automático', claim.data.user?.verified === false);
+  const claimAgain = await api('/api/owner/claim', { method: 'POST', token: friendToken, body: { name: 'Ana Clara Souza', handle: 'aninha' } });
+  check('segunda conta tentando reivindicar = bloqueado', claimAgain.status === 409);
+  const claimSelfAgain = await api('/api/owner/claim', { method: 'POST', token: ownerToken, body: { name: 'Matheus', handle: 'matheus' } });
+  check('função bloqueada até pro criador', claimSelfAgain.status === 409);
+  const selfSeal = await api('/api/owner/verified', { method: 'POST', token: ownerToken, body: { userId: ownerId, verified: true } });
+  check('ele se dá o verificado pelo Admin', selfSeal.status === 200 && selfSeal.data.user?.verified === true);
 
   // Verificado: usuário comum NÃO concede; criador concede
   const commonTry = await api('/api/owner/verified', {
@@ -320,6 +335,43 @@ try {
   check('sair do servidor', leave.status === 200);
   const del = await api(`/api/servers/${serverId}`, { method: 'DELETE', token: ownerToken });
   check('criador exclui servidor', del.status === 200);
+
+  // ADMIN (app separado): verificado + banir/desbanir, só o criador
+  const takeSeal = await api('/api/owner/verified', { method: 'POST', token: ownerToken, body: { userId: friendId, verified: false } });
+  check('criador tira verificado', takeSeal.status === 200 && takeSeal.data.user?.verified === false);
+  const ownSealOff = await api('/api/owner/verified', { method: 'POST', token: ownerToken, body: { userId: ownerId, verified: false } });
+  check('criador tira o próprio selo pelo Admin', ownSealOff.data.user?.verified === false);
+  const ownSealOn = await api('/api/owner/verified', { method: 'POST', token: ownerToken, body: { userId: ownerId, verified: true } });
+  check('criador recoloca o próprio selo pelo Admin', ownSealOn.data.user?.verified === true);
+  const commonBan = await api('/api/owner/ban', { method: 'POST', token: friendToken, body: { userId: ownerId } });
+  check('usuário comum não bane ninguém', commonBan.status === 403);
+  const commonUnban = await api('/api/owner/unban', { method: 'POST', token: friendToken, body: { userId: friendId } });
+  check('usuário comum não desbane', commonUnban.status === 403);
+  const selfBan = await api('/api/owner/ban', { method: 'POST', token: ownerToken, body: { userId: ownerId } });
+  check('criador não bane a si mesmo', selfBan.status === 400);
+
+  const c = new Client('amiga-ban');
+  await c.connect(friendToken);
+  await c.waitFor('sync:snapshot');
+  c.clear();
+  const ban = await api('/api/owner/ban', { method: 'POST', token: ownerToken, body: { userId: friendId, reason: 'spam no chat' } });
+  check('criador bane conta com motivo', ban.status === 200 && ban.data.user?.banned === true);
+  const bannedEvt = await c.waitFor('account:banned');
+  check('conexão em tempo real derrubada no ban', /banida/.test(bannedEvt.error || ''));
+  await sleep(300);
+  check('socket fechado pelo servidor', c.ws.readyState !== 1);
+  const deadSession = await api('/api/account/session', { token: friendToken });
+  check('sessão revogada no ban', deadSession.status === 401 || deadSession.status === 403);
+  const bannedLogin = await api('/api/account/login', { method: 'POST', body: { email: 'ana@teste.com', password: 'senha123' } });
+  check('login de banido recusado com mensagem clara', bannedLogin.status === 403 && /banida/.test(bannedLogin.data.error || ''));
+  const adminList = await api('/api/owner/users?q=aninha', { token: ownerToken });
+  check('admin lista banido com motivo/online/data', adminList.data.users?.[0]?.banned === true && adminList.data.users?.[0]?.banReason === 'spam no chat' && adminList.data.users?.[0]?.online === false && Boolean(adminList.data.users?.[0]?.createdAt));
+
+  const unban = await api('/api/owner/unban', { method: 'POST', token: ownerToken, body: { userId: friendId } });
+  check('criador desbane conta', unban.status === 200 && unban.data.user?.banned === false);
+  const relogin1 = await api('/api/account/login', { method: 'POST', body: { email: 'ana@teste.com', password: 'senha123' } });
+  const relogin2 = await api('/api/account/verify', { method: 'POST', body: { challengeId: relogin1.data.challengeId, code: relogin1.data.mailCode } });
+  check('desbanido consegue entrar de novo', relogin2.status === 200 && Boolean(relogin2.data.token));
 } catch (err) {
   fail++;
   console.log('FAIL  exceção: ' + (err?.stack || err));

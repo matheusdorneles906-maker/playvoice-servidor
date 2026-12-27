@@ -176,7 +176,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
   };
 
   return (
-    <div className="min-h-screen w-screen bg-[#0B0D12] text-[#E6E9F0] flex items-center justify-center p-4 relative overflow-hidden">
+    <div className="min-h-[100dvh] w-screen bg-[#0B0D12] text-[#E6E9F0] flex items-center justify-center p-4 pt-[calc(1rem+env(safe-area-inset-top))] pb-[calc(1rem+env(safe-area-inset-bottom))] relative overflow-y-auto">
       {/* Subtle radial atmosphere */}
       <div
         className="pointer-events-none absolute inset-0 opacity-40"

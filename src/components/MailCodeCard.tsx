@@ -50,7 +50,7 @@ export function MailCodeCard({
 
   if (!expanded) {
     return (
-      <div className="fixed bottom-5 right-5 z-[60] animate-mail-arrive">
+      <div className="fixed bottom-[calc(var(--pv-bottomnav-h)+16px+env(safe-area-inset-bottom))] md:bottom-5 right-5 z-[60] animate-mail-arrive">
         <button
           type="button"
           onClick={() => setExpanded(true)}
@@ -76,7 +76,7 @@ export function MailCodeCard({
     <div
       role="region"
       aria-label="Cartinha de verificação PlayVoice Correio"
-      className="fixed bottom-5 right-5 z-[60] w-[328px] max-w-[calc(100vw-2.5rem)] animate-mail-arrive"
+      className="fixed bottom-[calc(var(--pv-bottomnav-h)+16px+env(safe-area-inset-bottom))] md:bottom-5 right-5 z-[60] w-[328px] max-w-[calc(100vw-2.5rem)] animate-mail-arrive"
     >
       <div className="rounded-2xl overflow-hidden bg-[#F6F2E9] text-[#1E2430] border border-[#D8CEBE] shadow-[0_24px_60px_rgba(0,0,0,0.55)]">
         {/* Airmail stripe edge */}

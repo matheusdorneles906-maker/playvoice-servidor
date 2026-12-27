@@ -467,10 +467,13 @@ export default function App() {
         const event = packet.event || '';
         const payload = packet.payload || {};
 
-        if (event === 'auth:invalid') {
+        if (event === 'auth:invalid' || event === 'account:banned') {
           localStorage.removeItem(SESSION_TOKEN_KEY);
           setSessionToken(null);
           setCurrentUserId(null);
+          if (event === 'account:banned') {
+            addToast(String(payload['error'] || 'Sua conta foi banida do PlayVoice.'), 'error');
+          }
           return;
         }
 
@@ -1017,7 +1020,7 @@ export default function App() {
 
   const wp = personalization.wallpaper;
   return (
-    <div className="relative h-[100dvh] w-screen overflow-hidden flex bg-[#0B0D12] text-[#E6E9F0]">
+    <div className="relative h-[100dvh] w-screen overflow-hidden flex bg-[#0B0D12] text-[#E6E9F0] pt-[env(safe-area-inset-top)]">
       {/* Papel de parede da galeria: imagem inteira (sem zoom forçado) atrás do vidro */}
       {wallpaperImage && (
         <img
@@ -1085,7 +1088,7 @@ export default function App() {
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 flex md:hidden">
           <div className="fixed inset-0 bg-black/70" onClick={() => setMobileMenuOpen(false)} />
-          <div className="relative z-10 flex h-full shadow-2xl">
+          <div className="relative z-10 flex h-full shadow-2xl pb-[calc(var(--pv-bottomnav-h)+env(safe-area-inset-bottom))]">
             <ServerRail
               servers={servers}
               activeServerId={activeServer.id}
@@ -1145,7 +1148,7 @@ export default function App() {
       )}
 
       {/* Main Content Area */}
-      <main className="relative z-10 flex-1 flex flex-col min-w-0 h-full bg-[#161A23] pb-16 md:pb-0">
+      <main className="relative z-10 flex-1 flex flex-col min-w-0 h-full bg-[#161A23] pb-[calc(var(--pv-bottomnav-h)+env(safe-area-inset-bottom))] md:pb-0">
         <header className="h-14 px-4 border-b border-white/[0.06] flex items-center justify-between gap-4 shrink-0 bg-[#161A23]">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
@@ -1375,7 +1378,7 @@ export default function App() {
           )}
 
           {rightPanel && (
-            <aside className="fixed inset-0 z-[60] lg:static lg:z-auto flex w-full lg:w-[320px] shrink-0 border-l border-white/[0.06] h-full flex-col bg-[#11141B] pv-rise">
+            <aside className="fixed inset-0 z-[60] lg:static lg:z-auto flex w-full lg:w-[320px] shrink-0 border-l border-white/[0.06] h-full flex-col bg-[#11141B] pv-rise pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] lg:pt-0 lg:pb-0">
               <div className="lg:hidden flex items-center justify-between px-4 py-3 border-b border-white/[0.06] shrink-0">
                 <span className="font-display font-semibold text-white text-sm">
                   {rightPanel === 'friends'
@@ -1784,7 +1787,7 @@ export default function App() {
       />
 
       {passwordPrompt && (
-        <div className="fixed inset-0 z-[80] bg-black/75 backdrop-blur-sm flex items-center justify-center p-5 pv-fade">
+        <div className="fixed inset-0 z-[80] bg-black/75 backdrop-blur-sm flex items-center justify-center p-5 pt-[calc(1.25rem+env(safe-area-inset-top))] pb-[calc(1.25rem+env(safe-area-inset-bottom))] pv-fade overflow-y-auto">
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -1823,7 +1826,7 @@ export default function App() {
 
       {/* Real-time Toast Stack */}
       {toasts.length > 0 && (
-        <div className="fixed bottom-20 md:bottom-4 right-4 z-[95] flex flex-col gap-2 max-w-sm pointer-events-none">
+        <div className="fixed bottom-[calc(var(--pv-bottomnav-h)+12px+env(safe-area-inset-bottom))] md:bottom-4 right-4 z-[95] flex flex-col gap-2 max-w-sm pointer-events-none">
           {toasts.map((t) => (
             <div
               key={t.id}

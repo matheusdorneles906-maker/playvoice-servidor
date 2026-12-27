@@ -158,8 +158,51 @@ function sanitizeServer(srv: ServerData): ServerData {
 }
 
 function sanitizeUser(u: UserProfile, viewerId?: string): UserProfile {
-  if (u.status === 'invisible' && u.id !== viewerId) return { ...u, status: 'offline' };
-  return u;
+  const out: UserProfile = { ...u };
+  if (out.status === 'invisible' && out.id !== viewerId) out.status = 'offline';
+  // Ban é assunto do criador (app Admin): o povo não vê quem está banido nem o motivo
+  if (!viewerId || !isOwnerAccount(viewerId)) {
+    delete out.banned;
+    delete out.banReason;
+    delete out.bannedAt;
+  }
+  return out;
+}
+
+function isBannedAccount(userId: string): boolean {
+  const u = store.state.users.find((x) => x.id === userId);
+  return Boolean(u?.banned) && !isOwnerAccount(userId);
+}
+
+function bannedMessage(u: UserProfile): string {
+  return u.banReason
+    ? `Sua conta foi banida do PlayVoice. Motivo: ${u.banReason}`
+    : 'Sua conta foi banida do PlayVoice.';
+}
+
+// Derruba na hora: avisa, tira da voz, fecha os sockets e some da presença
+function disconnectUserNow(userId: string, reason: string): void {
+  for (const channelId of Array.from(voiceByChannel.keys())) {
+    removeFromVoice(userId, channelId);
+  }
+  const set = clients.get(userId);
+  if (set) {
+    for (const client of Array.from(set)) {
+      try {
+        client.ws.send(JSON.stringify({ event: 'account:banned', payload: { error: reason } }));
+      } catch {}
+      try {
+        client.ws.close(4003, 'conta banida');
+      } catch {}
+    }
+    clients.delete(userId);
+  }
+  const user = store.state.users.find((u) => u.id === userId);
+  if (user) {
+    user.status = 'offline';
+    broadcast('presence:updated', { onlineUserIds: getOnlineUserIds(), user: sanitizeUser(user) });
+    broadcast('user:updated', sanitizeUser(user));
+  }
 }
 
 function publicSummary(srv: ServerData): PublicServerSummary {
@@ -344,7 +387,8 @@ function getRequestUser(req: express.Request): UserProfile | null {
   const token = extractBearerToken(req);
   if (!token) return null;
   const resolved = store.findSessionByToken(token);
-  return resolved ? resolved.user : null;
+  if (!resolved || isBannedAccount(resolved.user.id)) return null;
+  return resolved.user;
 }
 
 function findServerAndChannel(channelId: string): { srv: ServerData; ch: Channel } | null {
@@ -402,7 +446,7 @@ function looksLikeImpersonation(name: string, handle: string): boolean {
   const owner = store.state.ownerUserId
     ? store.state.users.find((u) => u.id === store.state.ownerUserId)
     : undefined;
-  const reserved = ['matheus', 'playvoice', 'dono', 'criador', 'criadora', 'oficial', 'admin', 'administrador', 'equipe', 'suporte'];
+  const reserved = ['playvoice', 'dono', 'criador', 'criadora', 'oficial', 'admin', 'administrador', 'equipe', 'suporte'];
   if (owner) {
     reserved.push(normalizeNameKey(owner.name), normalizeHandleKey(owner.handle));
   }
@@ -784,7 +828,7 @@ app.put('/api/spotify/player/volume', async (req, res) => {
 // ---------- Connectivity Health Check & Account Auth Routes ----------
 
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, app: 'playvoice', version: '2.0.1', serverTime: Date.now() });
+  res.json({ ok: true, app: 'playvoice', version: '2.0.2', serverTime: Date.now() });
 });
 
 app.post('/api/account/register', (req, res) => {
@@ -815,15 +859,7 @@ app.post('/api/account/register', (req, res) => {
     res.status(409).json({ error: 'Este e-mail já possui conta. Use a aba Entrar.' });
     return;
   }
-  const isFirstAccount = store.state.accounts.length === 0 && !store.state.ownerUserId;
-  const seedHost = store.state.users.find((u) => u.id === 'usr_host');
-  const claimingSeedHost = Boolean(
-    isFirstAccount &&
-      seedHost &&
-      (normalizeNameKey(name) === normalizeNameKey(seedHost.name) ||
-        normalizeHandleKey(cleanText(req.body?.handle, 24)) === normalizeHandleKey(seedHost.handle)),
-  );
-  const clash = findNameClash(name, cleanText(req.body?.handle, 24), claimingSeedHost ? 'usr_host' : undefined);
+  const clash = findNameClash(name, cleanText(req.body?.handle, 24));
   if (clash) {
     res.status(409).json({
       error:
@@ -833,7 +869,7 @@ app.post('/api/account/register', (req, res) => {
     });
     return;
   }
-  if (!claimingSeedHost && !isFirstAccount && looksLikeImpersonation(name, cleanText(req.body?.handle, 24))) {
+  if (looksLikeImpersonation(name, cleanText(req.body?.handle, 24))) {
     res.status(403).json({
       error: 'Esse nome imita o criador ou a equipe do PlayVoice. Escolha um nome só seu.',
     });
@@ -888,6 +924,11 @@ app.post('/api/account/login', (req, res) => {
   const account = store.findAccountByEmail(email);
   if (!account || !verifyPassword(password, account.passwordHash)) {
     res.status(401).json({ error: 'E-mail ou senha incorretos.' });
+    return;
+  }
+  const loginUser = store.state.users.find((u) => u.id === account.userId);
+  if (loginUser && isBannedAccount(loginUser.id)) {
+    res.status(403).json({ error: bannedMessage(loginUser), banned: true });
     return;
   }
 
@@ -965,66 +1006,22 @@ app.post('/api/account/verify', (req, res) => {
       res.status(409).json({ error: 'Este e-mail já foi cadastrado.' });
       return;
     }
-    // CRIADOR: a primeira conta criada no servidor novo vira a conta do criador verificada.
-    // (Ou a conta cujo @usuário bater com OWNER_USERNAME no servidor.)
-    const ownerUsername = (process.env['OWNER_USERNAME'] || '').trim().toLowerCase();
-    const becomesOwner = Boolean(
-      !store.state.ownerUserId &&
-        (store.state.accounts.length === 0 ||
-          (ownerUsername && challenge.pendingUser.handle.toLowerCase() === ownerUsername)),
-    );
-    const seedHost = store.state.users.find((u) => u.id === 'usr_host');
-    const claimingSeedHost = Boolean(
-      becomesOwner &&
-        seedHost &&
-        !store.findAccountByUserId('usr_host') &&
-        (normalizeNameKey(challenge.pendingUser.name) === normalizeNameKey(seedHost.name) ||
-          normalizeHandleKey(challenge.pendingUser.handle) === normalizeHandleKey(seedHost.handle)),
-    );
-    let userId: string;
-    if (claimingSeedHost && seedHost) {
-      // Matheus assume o perfil de criador que já vem no app (servidores dele inclusos)
-      userId = seedHost.id;
-      seedHost.name = challenge.pendingUser.name;
-      seedHost.handle = challenge.pendingUser.handle;
-      seedHost.avatarColor = challenge.pendingUser.avatarColor;
-      seedHost.status = 'online';
-      seedHost.verified = true;
-      seedHost.isOwner = true;
-      if (!seedHost.createdAt) seedHost.createdAt = now;
-      user = seedHost;
-    } else {
-      userId = makeId('usr');
-      user = {
-        id: userId,
-        name: challenge.pendingUser.name,
-        handle: challenge.pendingUser.handle,
-        avatarColor: challenge.pendingUser.avatarColor,
-        status: 'online',
-        activity: becomesOwner ? 'Criador do PlayVoice' : 'Novo no PlayVoice',
-        bio: '',
-        createdAt: now,
-        verified: becomesOwner,
-        isOwner: becomesOwner,
-      };
-      store.state.users.push(user);
-    }
-    if (becomesOwner) {
-      store.state.ownerUserId = userId;
-      // Servidores de exemplo passam para o criador de verdade
-      for (const srv of store.state.servers) {
-        if (srv.ownerId === 'usr_host' && userId !== 'usr_host') {
-          srv.ownerId = userId;
-          const founder = srv.roles[0];
-          srv.memberRoleIds[userId] = founder ? [founder.id] : [];
-          delete srv.memberRoleIds['usr_host'];
-        }
-      }
-      if (seedHost && userId !== 'usr_host') {
-        seedHost.verified = false;
-        seedHost.isOwner = false;
-      }
-    }
+    // NADA automático: conta nova nasce comum, sem criador e sem verificado.
+    // O CRIADOR é reivindicado depois, pelo app PLAYVOICE ADMIN, e bloqueia.
+    const userId = makeId('usr');
+    user = {
+      id: userId,
+      name: challenge.pendingUser.name,
+      handle: challenge.pendingUser.handle,
+      avatarColor: challenge.pendingUser.avatarColor,
+      status: 'online',
+      activity: 'Novo no PlayVoice',
+      bio: '',
+      createdAt: now,
+      verified: false,
+      isOwner: false,
+    };
+    store.state.users.push(user);
 
     const primary = store.state.servers[0];
     if (primary && !primary.memberRoleIds[userId] && primary.ownerId !== userId) {
@@ -1052,24 +1049,14 @@ app.post('/api/account/verify', (req, res) => {
   } else {
     user = store.state.users.find((u) => u.id === (challenge.userId || account?.userId));
     if (account) account.lastLoginAt = now;
-    const ownerUsername = (process.env['OWNER_USERNAME'] || '').trim().toLowerCase();
-    if (
-      user &&
-      ownerUsername &&
-      user.handle.toLowerCase() === ownerUsername &&
-      store.state.ownerUserId !== user.id
-    ) {
-      const previous = store.state.users.find((u) => u.id === store.state.ownerUserId);
-      if (previous) previous.isOwner = false;
-      store.state.ownerUserId = user.id;
-      user.isOwner = true;
-      user.verified = true;
-      store.scheduleSave();
-    }
   }
 
   deleteOtpChallenge(challenge.id);
 
+  if (user && isBannedAccount(user.id)) {
+    res.status(403).json({ error: bannedMessage(user), banned: true });
+    return;
+  }
   if (!user || !account) {
     res.status(500).json({ error: 'Não foi possível concluir a autenticação.' });
     return;
@@ -1103,6 +1090,11 @@ app.get('/api/account/session', (req, res) => {
   const resolved = store.findSessionByToken(token);
   if (!resolved) {
     res.status(401).json({ error: 'Sessão não encontrada ou expirada.' });
+    return;
+  }
+  if (isBannedAccount(resolved.user.id)) {
+    store.revokeSessionToken(token);
+    res.status(403).json({ error: bannedMessage(resolved.user), banned: true });
     return;
   }
   res.json({
@@ -2154,6 +2146,68 @@ app.post('/api/reports', (req, res) => {
 });
 
 
+// ---------- CRIADOR reivindicado pelo app ADMIN (nada automático) ----------
+// Sem criador ainda: quem entrar no Admin com a conta dele reivindica colocando
+// o nome/@ de criador e confirmando. Ao reivindicar, BLOQUEIA pra sempre.
+app.get('/api/admin/status', (req, res) => {
+  const user = getRequestUser(req);
+  if (!user) {
+    res.status(401).json({ error: 'Faça login para continuar.' });
+    return;
+  }
+  res.json({
+    claimed: Boolean(store.state.ownerUserId),
+    isOwner: isOwnerAccount(user.id),
+    user: { id: user.id, name: user.name, handle: user.handle, verified: Boolean(user.verified), isOwner: isOwnerAccount(user.id) },
+  });
+});
+
+app.post('/api/owner/claim', (req, res) => {
+  const user = getRequestUser(req);
+  if (!user) {
+    res.status(401).json({ error: 'Faça login para continuar.' });
+    return;
+  }
+  if (store.state.ownerUserId) {
+    res.status(409).json({
+      error: isOwnerAccount(user.id)
+        ? 'Você já é o criador do PlayVoice. Essa função está bloqueada.'
+        : 'O criador do PlayVoice já foi reivindicado. Essa função está bloqueada.',
+      claimed: true,
+    });
+    return;
+  }
+  // Ele coloca/confirma o nome dele de criador: precisa ser o nome/@ da conta logada
+  const name = cleanText(req.body?.name, 32);
+  const handle = cleanText(req.body?.handle, 24);
+  if (normalizeNameKey(name) !== normalizeNameKey(user.name) || normalizeHandleKey(handle) !== normalizeHandleKey(user.handle)) {
+    res.status(400).json({ error: 'Confira seu nome e @usuário de criador: eles precisam ser os da sua conta.' });
+    return;
+  }
+  store.state.ownerUserId = user.id;
+  user.isOwner = true;
+  // Verificado NÃO vem junto: ele se dá o selo depois, pelo Admin.
+  // Servidores de exemplo passam para o criador de verdade
+  for (const srv of store.state.servers) {
+    if (srv.ownerId === 'usr_host') {
+      srv.ownerId = user.id;
+      const founder = srv.roles[0];
+      srv.memberRoleIds[user.id] = founder ? [founder.id] : [];
+      delete srv.memberRoleIds['usr_host'];
+      broadcastServerUpdated(srv);
+    }
+  }
+  store.scheduleSave();
+  store.logActivity(user.id, 'owner', 'Reivindicou o cargo de CRIADOR pelo app Admin');
+  broadcast('user:updated', sanitizeUser(user));
+  sendToUser(user.id, 'user:updated', user);
+  res.json({
+    ok: true,
+    claimed: true,
+    user: { id: user.id, name: user.name, handle: user.handle, verified: Boolean(user.verified), isOwner: true },
+  });
+});
+
 // Painel do criador: SÓ o criador coloca/tirar verificado (admin de servidor NÃO pode)
 app.get('/api/owner/users', (req, res) => {
   const user = getRequestUser(req);
@@ -2164,10 +2218,13 @@ app.get('/api/owner/users', (req, res) => {
   const q = normalizeNameKey(cleanText(req.query['q'], 40));
   const users = store.state.users
     .filter((u) => !q || normalizeNameKey(u.name).includes(q) || normalizeHandleKey(u.handle).includes(q.replace(/\s+/g, '')))
-    .slice(0, 60)
+    .sort((a, b) => Number(isOwnerAccount(b.id)) - Number(isOwnerAccount(a.id)) || (a.createdAt || 0) - (b.createdAt || 0))
+    .slice(0, 200)
     .map((u) => ({
       id: u.id, name: u.name, handle: u.handle, avatarUrl: u.avatarUrl,
-      avatarColor: u.avatarColor, verified: Boolean(u.verified), isOwner: Boolean(u.isOwner),
+      avatarColor: u.avatarColor, verified: Boolean(u.verified), isOwner: isOwnerAccount(u.id),
+      banned: isBannedAccount(u.id), banReason: u.banReason, bannedAt: u.bannedAt,
+      online: clients.has(u.id), status: u.status, createdAt: u.createdAt || null,
       hasAccount: Boolean(store.findAccountByUserId(u.id)),
     }));
   res.json({ users });
@@ -2189,7 +2246,7 @@ app.post('/api/owner/verified', (req, res) => {
     return;
   }
   const verified = Boolean(req.body?.verified);
-  target.verified = verified || isOwnerAccount(target.id);
+  target.verified = verified;
   store.scheduleSave();
   store.logActivity(user.id, 'owner', `${verified ? 'Verificou' : 'Removeu o verificado de'} ${target.name}`);
   broadcast('user:updated', sanitizeUser(target));
@@ -2203,6 +2260,60 @@ app.post('/api/owner/verified', (req, res) => {
     });
   }
   res.json({ ok: true, user: { id: target.id, name: target.name, handle: target.handle, verified: target.verified } });
+});
+
+// Banir/desbanir conta: SÓ o criador, pelo app PLAYVOICE ADMIN separado
+function resolveOwnerTarget(req: express.Request): { user: UserProfile; target: UserProfile } | { error: string; status: number } {
+  const user = getRequestUser(req);
+  if (!user || !isOwnerAccount(user.id)) {
+    return { error: 'Só o criador do PlayVoice pode fazer isso.', status: 403 };
+  }
+  const target =
+    store.state.users.find((u) => u.id === req.body?.userId) ||
+    store.state.users.find(
+      (u) => normalizeHandleKey(u.handle) === normalizeHandleKey(cleanText(req.body?.handle, 40)),
+    );
+  if (!target) return { error: 'Jogador não encontrado.', status: 404 };
+  return { user, target };
+}
+
+app.post('/api/owner/ban', (req, res) => {
+  const resolved = resolveOwnerTarget(req);
+  if ('error' in resolved) {
+    res.status(resolved.status).json({ error: resolved.error });
+    return;
+  }
+  const { user, target } = resolved;
+  if (target.id === user.id || isOwnerAccount(target.id)) {
+    res.status(400).json({ error: 'O criador não pode banir a si mesmo.' });
+    return;
+  }
+  const reason = cleanText(req.body?.reason, 200) || undefined;
+  target.banned = true;
+  target.banReason = reason;
+  target.bannedAt = Date.now();
+  // Revoga todas as sessões e derruba a conexão em tempo real na hora
+  store.state.sessions = store.state.sessions.filter((s) => s.userId !== target.id);
+  store.scheduleSave();
+  store.logActivity(user.id, 'owner', `Baniu a conta de ${target.name}${reason ? ` (${reason})` : ''}`);
+  disconnectUserNow(target.id, bannedMessage(target));
+  res.json({ ok: true, user: { id: target.id, name: target.name, handle: target.handle, banned: true, banReason: reason } });
+});
+
+app.post('/api/owner/unban', (req, res) => {
+  const resolved = resolveOwnerTarget(req);
+  if ('error' in resolved) {
+    res.status(resolved.status).json({ error: resolved.error });
+    return;
+  }
+  const { user, target } = resolved;
+  target.banned = false;
+  delete target.banReason;
+  delete target.bannedAt;
+  store.scheduleSave();
+  store.logActivity(user.id, 'owner', `Desbaniu a conta de ${target.name}`);
+  broadcast('user:updated', sanitizeUser(target));
+  res.json({ ok: true, user: { id: target.id, name: target.name, handle: target.handle, banned: false } });
 });
 
 app.post('/api/notifications/read', (req, res) => {
@@ -2256,6 +2367,11 @@ wss.on('connection', (ws) => {
         return;
       }
       const user = resolved.user;
+      if (isBannedAccount(user.id)) {
+        ws.send(JSON.stringify({ event: 'account:banned', payload: { error: bannedMessage(user) } }));
+        ws.close(4003, 'conta banida');
+        return;
+      }
       const userId = user.id;
       socketClient = { ws, userId, voiceChannelId: null };
       let set = clients.get(userId);

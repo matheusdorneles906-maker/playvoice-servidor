@@ -66,6 +66,29 @@ public class MainActivity extends Activity {
         root.addView(webView);
         setContentView(root);
 
+        // Área segura: nada atrás da barra de status nem da navegação do Android.
+        // O Android novo desenha o app atrás das barras; aqui a gente empurra
+        // o conteúdo pra dentro da área visível de verdade.
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            getWindow().setDecorFitsSystemWindows(false);
+        }
+        root.setOnApplyWindowInsetsListener((view, insets) -> {
+            int left, top, right, bottom;
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets bars = insets.getInsets(
+                        android.view.WindowInsets.Type.systemBars()
+                                | android.view.WindowInsets.Type.displayCutout());
+                left = bars.left; top = bars.top; right = bars.right; bottom = bars.bottom;
+            } else {
+                left = insets.getSystemWindowInsetLeft();
+                top = insets.getSystemWindowInsetTop();
+                right = insets.getSystemWindowInsetRight();
+                bottom = insets.getSystemWindowInsetBottom();
+            }
+            view.setPadding(left, top, right, bottom);
+            return insets;
+        });
+
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
@@ -78,7 +101,7 @@ public class MainActivity extends Activity {
         settings.setSupportZoom(false);
         settings.setBuiltInZoomControls(false);
         settings.setCacheMode(WebSettings.LOAD_DEFAULT);
-        settings.setUserAgentString(settings.getUserAgentString() + " PlayVoice-Android/2.0.1");
+        settings.setUserAgentString(settings.getUserAgentString() + " PlayVoice-Android/2.0.2");
 
         webView.addJavascriptInterface(new NativeBridge(), "PlayVoiceNative");
 

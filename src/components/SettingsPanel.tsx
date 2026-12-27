@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Accessibility,
   Bell,
-  Crown,
   ImagePlus,
   KeyRound,
   Mic,
@@ -58,7 +57,6 @@ const TABS = [
   { id: 'audio', label: 'Áudio e microfone', icon: Volume2 },
   { id: 'conta', label: 'Conta e segurança', icon: ShieldCheck },
   { id: 'acessibilidade', label: 'Acessibilidade', icon: Accessibility },
-  { id: 'dono', label: 'Painel do criador', icon: Crown },
 ] as const;
 
 function Toggle({
@@ -168,11 +166,6 @@ export function SettingsPanel(props: SettingsPanelProps) {
   const [micLevel, setMicLevel] = useState<number | null>(null);
   const micStopRef = useRef<(() => void) | null>(null);
 
-  // Criador
-  const [ownerQuery, setOwnerQuery] = useState('');
-  const [ownerUsers, setOwnerUsers] = useState<
-    { id: string; name: string; handle: string; avatarUrl?: string; avatarColor: string; verified: boolean; isOwner: boolean }[]
-  >([]);
 
   const authHeaders = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
 
@@ -196,20 +189,6 @@ export function SettingsPanel(props: SettingsPanelProps) {
     if (tab === 'conta') loadSessions();
   }, [tab, loadSessions]);
 
-  const loadOwnerUsers = useCallback(
-    (q: string) => {
-      fetch(apiUrl(`/api/owner/users?q=${encodeURIComponent(q)}`), { headers: authHeaders })
-        .then((r) => (r.ok ? r.json() : null))
-        .then((d) => d && setOwnerUsers(d.users || []))
-        .catch(() => {});
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [token],
-  );
-
-  useEffect(() => {
-    if (tab === 'dono' && user.isOwner) loadOwnerUsers(ownerQuery);
-  }, [tab, user.isOwner, ownerQuery, loadOwnerUsers]);
 
   useEffect(() => () => micStopRef.current?.(), []);
 
@@ -261,11 +240,11 @@ export function SettingsPanel(props: SettingsPanelProps) {
     }
   };
 
-  const visibleTabs = TABS.filter((t) => t.id !== 'dono' || user.isOwner);
+  const visibleTabs = TABS;
 
   return (
-    <div className="fixed inset-0 z-[70] bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4 pv-fade">
-      <div className="w-full max-w-3xl h-[94dvh] sm:h-auto sm:max-h-[92dvh] rounded-t-3xl sm:rounded-3xl bg-[#161A23] border border-white/[0.1] shadow-2xl flex flex-col overflow-hidden pv-rise">
+    <div className="fixed inset-0 z-[70] bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pv-fade">
+      <div className="w-full max-w-3xl h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom))] sm:h-auto sm:max-h-[92dvh] rounded-t-3xl sm:rounded-3xl bg-[#161A23] border border-white/[0.1] shadow-2xl flex flex-col overflow-hidden pv-rise">
         <div className="px-5 py-4 border-b border-white/[0.06] flex items-center justify-between shrink-0">
           <div>
             <h2 className="font-display font-bold text-white text-base">
@@ -735,65 +714,6 @@ export function SettingsPanel(props: SettingsPanelProps) {
             </>
           )}
 
-          {tab === 'dono' && user.isOwner && (
-            <>
-              <div className="rounded-2xl bg-amber-400/10 border border-amber-400/30 p-4 text-sm text-amber-100">
-                👑 Você é o <strong>criador do PlayVoice</strong>. Só você pode colocar ou tirar o selo
-                azul de verificado de qualquer pessoa.
-              </div>
-              <input
-                value={ownerQuery}
-                onChange={(e) => setOwnerQuery(e.target.value)}
-                placeholder="Buscar jogador pelo nome ou @usuário…"
-                className={inputCls}
-              />
-              <div className="space-y-2">
-                {ownerUsers.map((u) => (
-                  <div key={u.id} className="flex items-center gap-3 px-3.5 py-2.5 rounded-2xl bg-[#1C212C] border border-white/[0.07]">
-                    <Avatar name={u.name} src={u.avatarUrl} color={u.avatarColor} size="sm" />
-                    <div className="flex-1 min-w-0">
-                      <div className="text-sm font-medium text-white flex items-center gap-1.5 truncate">
-                        {u.name}
-                        {u.verified && <VerifiedBadge size={15} />}
-                        {u.isOwner && <OwnerBadge />}
-                      </div>
-                      <div className="text-[11px] text-[#8B95A7]">@{u.handle}</div>
-                    </div>
-                    {!u.isOwner && (
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          const res = await fetch(apiUrl('/api/owner/verified'), {
-                            method: 'POST',
-                            headers: authHeaders,
-                            body: JSON.stringify({ userId: u.id, verified: !u.verified }),
-                          });
-                          if (res.ok) {
-                            onToast(
-                              u.verified ? `Verificado removido de ${u.name}.` : `${u.name} agora é verificado! ✔`,
-                              'success',
-                            );
-                            loadOwnerUsers(ownerQuery);
-                          } else {
-                            const data = await res.json().catch(() => ({}));
-                            onToast(data.error || 'Não foi possível alterar.', 'error');
-                          }
-                        }}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 ${
-                          u.verified ? 'bg-rose-500/15 text-rose-300' : 'bg-[#0095F6] text-white'
-                        }`}
-                      >
-                        {u.verified ? 'Tirar selo' : 'Verificar ✔'}
-                      </button>
-                    )}
-                  </div>
-                ))}
-                {ownerUsers.length === 0 && (
-                  <p className="text-xs text-[#8B95A7] text-center py-6">Nenhum jogador encontrado.</p>
-                )}
-              </div>
-            </>
-          )}
         </div>
       </div>
     </div>

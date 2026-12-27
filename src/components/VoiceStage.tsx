@@ -332,7 +332,7 @@ export function VoiceStage({
       </div>
 
       {/* Bottom Voice Controls Dock */}
-      <div className="px-6 py-4 border-t border-white/[0.06] bg-[#0F1219] flex items-center justify-center gap-3 shrink-0">
+      <div className="px-4 sm:px-6 py-4 border-t border-white/[0.06] bg-[#0F1219] flex flex-wrap items-center justify-center gap-3 shrink-0">
         {!isConnectedHere ? (
           <button
             type="button"

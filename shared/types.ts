@@ -31,6 +31,9 @@ export interface UserProfile {
   bio?: string;
   verified?: boolean;
   isOwner?: boolean;
+  banned?: boolean;
+  banReason?: string;
+  bannedAt?: number;
   bannerColor?: string;
   createdAt?: number;
   isBot?: boolean;

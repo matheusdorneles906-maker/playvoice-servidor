@@ -150,14 +150,14 @@ function buildInitialState(): PersistedState {
   const users: UserProfile[] = [
     {
       id: hostId,
-      name: 'Matheus',
-      handle: 'matheus',
+      name: 'Anfitrião do Squad',
+      handle: 'anfitriao',
       avatarColor: '#4F7CFF',
       status: 'online',
       activity: 'Organizando o squad',
-      bio: 'Criador do PlayVoice. Bora jogar!',
-      verified: true,
-      isOwner: true,
+      bio: 'Perfil de exemplo do PlayVoice.',
+      verified: false,
+      isOwner: false,
       createdAt: now - 86400000 * 30,
     },
     {
@@ -602,6 +602,19 @@ class PulsoStore {
           if (!parsed.activityByUser) parsed.activityByUser = {};
           if (!parsed.channelPasswords) parsed.channelPasswords = {};
           if (parsed.ownerUserId === undefined) parsed.ownerUserId = null;
+          // Migração CRIADOR reivindicado: sem criador reivindicado, ninguém
+          // aparece como criador/verificado por seed ou regra antiga.
+          const seedHost = parsed.users.find((u) => u.id === 'usr_host');
+          if (seedHost && !parsed.accounts.some((a) => a.userId === 'usr_host')) {
+            seedHost.isOwner = false;
+            seedHost.verified = false;
+            if (seedHost.name === 'Matheus') seedHost.name = 'Anfitrião do Squad';
+            if (seedHost.handle === 'matheus') seedHost.handle = 'anfitriao';
+            if (seedHost.bio === 'Criador do PlayVoice. Bora jogar!') seedHost.bio = 'Perfil de exemplo do PlayVoice.';
+          }
+          for (const u of parsed.users) {
+            u.isOwner = Boolean(parsed.ownerUserId) && u.id === parsed.ownerUserId;
+          }
           for (const srv of parsed.servers) {
             if (typeof srv.isPublic !== 'boolean') srv.isPublic = false;
             if (!Array.isArray(srv.bannedUserIds)) srv.bannedUserIds = [];

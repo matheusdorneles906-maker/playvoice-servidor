@@ -42,7 +42,7 @@ export function CallOverlay(props: CallOverlayProps) {
   if (incoming && !activeCall) {
     const from = incoming.fromUser;
     return (
-      <div className="fixed inset-0 z-[90] bg-black/80 backdrop-blur-md flex items-center justify-center p-5 pv-fade">
+      <div className="fixed inset-0 z-[90] bg-black/80 backdrop-blur-md flex items-center justify-center p-5 pt-[calc(1.25rem+env(safe-area-inset-top))] pb-[calc(1.25rem+env(safe-area-inset-bottom))] pv-fade overflow-y-auto">
         <div className="w-full max-w-sm pv-glass rounded-[28px] p-7 text-center space-y-5 pv-rise">
           <div className="flex justify-center">
             <div className="pv-speaking-ring rounded-full">
@@ -93,7 +93,7 @@ export function CallOverlay(props: CallOverlayProps) {
   );
 
   return (
-    <div className="fixed inset-0 z-[85] bg-black/75 backdrop-blur-md flex items-end sm:items-center justify-center sm:p-5 pv-fade">
+    <div className="fixed inset-0 z-[85] bg-black/75 backdrop-blur-md flex items-end sm:items-center justify-center sm:p-5 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pv-fade">
       <div className="w-full max-w-md pv-glass rounded-t-[28px] sm:rounded-[28px] p-6 space-y-5 pv-rise max-h-[92dvh] overflow-y-auto">
         <div className="text-center">
           <div className="font-display font-bold text-white text-lg">

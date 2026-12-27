@@ -25,11 +25,9 @@ services:
         value: "22"
       - key: APP_URL
         value: https://playvoice-ths.onrender.com
-      # DONO: a primeira conta criada no servidor novo já vira dona verificada.
-      # Se quiser travar no seu @usuário, preencha OWNER_USERNAME no Render
-      # com o seu @ (ex.: matheus) antes de criar a conta.
-      - key: OWNER_USERNAME
-        sync: false
+      # CRIADOR: nada automático. Ele cria a conta comum no PlayVoice, entra
+      # no app PLAYVOICE ADMIN, reivindica o CRIADOR com o nome/@ dele e a
+      # função bloqueia pra sempre. O verificado ele se dá depois, no Admin.
       # Opcionais (música): crie o app no Spotify Developer e preencha no Render.
       - key: SPOTIFY_CLIENT_ID
         sync: false
