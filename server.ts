@@ -2216,6 +2216,14 @@ app.get('/api/owner/users', (req, res) => {
     return;
   }
   const q = normalizeNameKey(cleanText(req.query['q'], 40));
+  // Estatísticas reais p/ o perfil no Admin (mesma conta do /api/profile/stats)
+  const messageCounts = new Map<string, number>();
+  for (const list of Object.values(store.state.messagesByChannel)) {
+    for (const m of list) messageCounts.set(m.authorId, (messageCounts.get(m.authorId) || 0) + 1);
+  }
+  for (const t of store.state.dmThreads) {
+    for (const m of t.messages) messageCounts.set(m.authorId, (messageCounts.get(m.authorId) || 0) + 1);
+  }
   const users = store.state.users
     .filter((u) => !q || normalizeNameKey(u.name).includes(q) || normalizeHandleKey(u.handle).includes(q.replace(/\s+/g, '')))
     .sort((a, b) => Number(isOwnerAccount(b.id)) - Number(isOwnerAccount(a.id)) || (a.createdAt || 0) - (b.createdAt || 0))
@@ -2225,6 +2233,12 @@ app.get('/api/owner/users', (req, res) => {
       avatarColor: u.avatarColor, verified: Boolean(u.verified), isOwner: isOwnerAccount(u.id),
       banned: isBannedAccount(u.id), banReason: u.banReason, bannedAt: u.bannedAt,
       online: clients.has(u.id), status: u.status, createdAt: u.createdAt || null,
+      bio: u.bio || '', activity: u.activity || '', bannerColor: u.bannerColor,
+      stats: {
+        servers: store.state.servers.filter((srv) => isMember(srv, u.id)).length,
+        friends: (store.state.friendships[u.id] || []).length,
+        messages: messageCounts.get(u.id) || 0,
+      },
       hasAccount: Boolean(store.findAccountByUserId(u.id)),
     }));
   res.json({ users });
