@@ -1596,8 +1596,16 @@ export default function App() {
               body: JSON.stringify(bot),
             });
             if (res.ok)
-              addToast(`Bot "${bot.name}" adicionado! Use /${bot.commandName}.`, 'success');
-            else addToast('Erro ao criar bot.', 'error');
+              addToast(
+                bot.commandName
+                  ? `Bot "${bot.name}" adicionado! Use /${bot.commandName}.`
+                  : `Bot "${bot.name}" adicionado ao servidor!`,
+                'success',
+              );
+            else {
+              const data = await res.json().catch(() => null);
+              addToast(data?.error || 'Erro ao adicionar bot.', 'error');
+            }
           }}
           onToggleBot={async (botId, enabled) => {
             await fetch(apiUrl(`/api/servers/${activeServer.id}/bots/${botId}`), {
@@ -1607,10 +1615,11 @@ export default function App() {
             });
           }}
           onDeleteBot={async (botId) => {
-            await fetch(apiUrl(`/api/servers/${activeServer.id}/bots/${botId}`), {
+            const res = await fetch(apiUrl(`/api/servers/${activeServer.id}/bots/${botId}`), {
               method: 'DELETE',
               headers: apiHeaders,
             });
+            if (res.ok) addToast('Bot removido do servidor.', 'info');
           }}
           onCreateInvite={async () => {
             const res = await fetch(apiUrl(`/api/servers/${activeServer.id}/invites`), {

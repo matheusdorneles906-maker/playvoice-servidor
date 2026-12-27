@@ -35,6 +35,8 @@ export interface PersistedState {
   activityByUser: Record<string, ActivityEntry[]>;
   channelPasswords: Record<string, string>;
   ownerUserId?: string | null;
+  // Bots opcionais: migração única que tira os bots automáticos antigos
+  botsOptionalMigrated?: boolean;
 }
 
 const DATA_DIR = process.env['DATA_DIR'] ? path.resolve(process.env['DATA_DIR']) : path.resolve('data');
@@ -90,7 +92,19 @@ export function createDefaultRoles(): Role[] {
   ];
 }
 
-export function createDefaultBots(): ServerBot[] {
+// Catálogo de bots OPCIONAIS: nenhum entra sozinho em servidor.
+// Só aparecem se o dono do servidor adicionar em Configurações > Bots.
+export const OPTIONAL_BOT_PRESETS = ['music', 'games', 'moderation'] as const;
+
+export function createOptionalBot(type: ServerBot['type']): ServerBot | null {
+  const found = optionalBotCatalog().find((b) => b.type === type);
+  if (!found) return null;
+  // id único: bot adicionado de propósito nunca é confundido com o
+  // bot automático antigo (ids fixos bot_dj/bot_juiz/bot_guardiao).
+  return { ...found, id: makeId('bot'), enabled: true, commands: found.commands.map((c) => ({ ...c })) };
+}
+
+function optionalBotCatalog(): ServerBot[] {
   return [
     {
       id: 'bot_dj',
@@ -195,7 +209,6 @@ function buildInitialState(): PersistedState {
 
   const s1Geral = 'ch_squad_geral';
   const s1Jogos = 'ch_squad_jogos';
-  const s1Bots = 'ch_squad_bots';
   const s1Voice1 = 'ch_squad_voz_1';
   const s1Voice2 = 'ch_squad_voz_2';
 
@@ -210,7 +223,7 @@ function buildInitialState(): PersistedState {
     isPublic: true,
     createdAt: now - 86400000 * 12,
     roles: s1Roles,
-    bots: createDefaultBots(),
+    bots: [],
     channels: [
       {
         id: s1Geral,
@@ -229,15 +242,6 @@ function buildInitialState(): PersistedState {
         category: 'Canais de Texto',
         topic: 'Combine horários, mapas e formações do squad.',
         position: 1,
-      },
-      {
-        id: s1Bots,
-        serverId: s1Id,
-        name: 'comandos-bot',
-        type: 'text',
-        category: 'Canais de Texto',
-        topic: 'Use /ajuda, /dado, /sortear, /enquete ou /play.',
-        position: 2,
       },
       {
         id: s1Voice1,
@@ -294,7 +298,7 @@ function buildInitialState(): PersistedState {
     isPublic: true,
     createdAt: now - 86400000 * 8,
     roles: s2Roles,
-    bots: createDefaultBots(),
+    bots: [],
     channels: [
       {
         id: s2Chat,
@@ -348,7 +352,7 @@ function buildInitialState(): PersistedState {
     isPublic: false,
     createdAt: now - 86400000 * 5,
     roles: s3Roles,
-    bots: createDefaultBots(),
+    bots: [],
     channels: [
       {
         id: s3Chat,
@@ -392,10 +396,9 @@ function buildInitialState(): PersistedState {
         id: makeId('msg'),
         channelId: s1Geral,
         serverId: s1Id,
-        authorId: 'bot_guardiao',
-        authorName: 'Guardião',
-        authorColor: '#F59E0B',
-        isBot: true,
+        authorId: hostId,
+        authorName: 'Anfitrião do Squad',
+        authorColor: '#4F7CFF',
         content: '',
         createdAt: now - 3600000 * 3,
         pinned: true,
@@ -404,11 +407,10 @@ function buildInitialState(): PersistedState {
           kind: 'info',
           title: 'Bem-vindo à Toca do Squad',
           description:
-            'Entre em um canal de voz WebRTC na barra lateral, abra o painel Ouvir Juntos para sincronizar músicas do Spotify ou digite /ajuda para ver os comandos dos bots.',
+            'Entre em um canal de voz WebRTC na barra lateral ou abra o painel Ouvir Juntos para sincronizar músicas do Spotify.',
           color: '#4F7CFF',
           fields: [
             { label: 'Código de convite', value: 'SQUAD26' },
-            { label: 'Bots ativos', value: 'DJ PlayVoice, Juiz, Guardião' },
           ],
         },
       },
@@ -429,39 +431,11 @@ function buildInitialState(): PersistedState {
         id: makeId('msg'),
         channelId: s1Jogos,
         serverId: s1Id,
-        authorId: 'bot_juiz',
-        authorName: 'Juiz',
-        authorColor: '#4F7CFF',
-        isBot: true,
-        content: '',
+        authorId: anaId,
+        authorName: 'Ana Clara',
+        authorColor: '#22C55E',
+        content: 'Quem fecha o time hoje às 21h? Confirma aqui pra gente montar a sala.',
         createdAt: now - 2400000,
-        reactions: [],
-        embed: {
-          kind: 'poll',
-          title: 'Enquete ao vivo',
-          color: '#4F7CFF',
-          poll: {
-            question: 'Qual jogo abre a noite hoje?',
-            options: [
-              { id: 'opt_val', label: 'Valorant', votes: [anaId] },
-              { id: 'opt_cs2', label: 'Counter-Strike 2', votes: [brunoId] },
-              { id: 'opt_rl', label: 'Rocket League', votes: [hostId] },
-            ],
-          },
-        },
-      },
-    ],
-    [s1Bots]: [
-      {
-        id: makeId('msg'),
-        channelId: s1Bots,
-        serverId: s1Id,
-        authorId: 'bot_dj',
-        authorName: 'DJ Pulso',
-        authorColor: '#1DB954',
-        isBot: true,
-        content: 'Experimente digitar `/play https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT`, `/dado d20` ou `/sortear CS2, Valorant, Rocket League`.',
-        createdAt: now - 1200000,
         reactions: [],
       },
     ],
@@ -486,7 +460,7 @@ function buildInitialState(): PersistedState {
         authorId: brunoId,
         authorName: 'Bruno',
         authorColor: '#22C55E',
-        content: 'Use `/times Ana, Bruno, Rafael, Matheus` aqui para sortear os confrontos da sala personalizada.',
+        content: 'Vamos sortear os confrontos da sala personalizada aqui antes do treino.',
         createdAt: now - 900000,
         reactions: [],
       },
@@ -546,16 +520,6 @@ function buildInitialState(): PersistedState {
       createdAt: now - 1800000,
       readBy: [],
     },
-    {
-      id: makeId('ntf'),
-      serverId: s1Id,
-      channelId: s1Jogos,
-      kind: 'bot',
-      title: 'Juiz abriu uma enquete',
-      body: 'Vote no jogo que abre a noite em #partidas-hoje.',
-      createdAt: now - 2400000,
-      readBy: [],
-    },
   ];
 
   return {
@@ -574,6 +538,7 @@ function buildInitialState(): PersistedState {
     activityByUser: {},
     channelPasswords: {},
     ownerUserId: null,
+    botsOptionalMigrated: true,
   };
 }
 
@@ -618,6 +583,41 @@ class PulsoStore {
           for (const srv of parsed.servers) {
             if (typeof srv.isPublic !== 'boolean') srv.isPublic = false;
             if (!Array.isArray(srv.bannedUserIds)) srv.bannedUserIds = [];
+            if (!Array.isArray(srv.bots)) srv.bots = [];
+          }
+          // Migração BOTS OPCIONAIS (uma única vez): bot só fica se a pessoa
+          // quiser. Saem só os bots que entraram sozinhos (ids fixos antigos
+          // bot_dj/bot_juiz/bot_guardiao); bot adicionado de propósito
+          // (personalizado ou preset com id único) fica. Servidores, canais
+          // e contas das pessoas não são tocados.
+          if (!parsed.botsOptionalMigrated) {
+            const AUTO_BOT_IDS = new Set(['bot_dj', 'bot_juiz', 'bot_guardiao']);
+            for (const srv of parsed.servers) {
+              srv.bots = (srv.bots || []).filter((b) => !AUTO_BOT_IDS.has(b.id));
+              // Canal automático comandos-bot: só sai se ninguém escreveu nele
+              const autoCh = srv.channels.find((c) => c.id === 'ch_squad_bots');
+              if (autoCh) {
+                const msgs = parsed.messagesByChannel?.[autoCh.id] || [];
+                const humanMsgs = msgs.filter((msg) => !msg.isBot && !AUTO_BOT_IDS.has(msg.authorId));
+                if (humanMsgs.length === 0) {
+                  srv.channels = srv.channels.filter((c) => c.id !== autoCh.id);
+                  delete parsed.messagesByChannel[autoCh.id];
+                  delete parsed.channelPasswords[autoCh.id];
+                }
+              }
+            }
+            // Mensagens dos bots automáticos antigos saem; mensagens de
+            // pessoas e de bots adicionados de propósito ficam.
+            for (const channelId of Object.keys(parsed.messagesByChannel || {})) {
+              parsed.messagesByChannel[channelId] = parsed.messagesByChannel[channelId].filter(
+                (msg) => !AUTO_BOT_IDS.has(msg.authorId),
+              );
+            }
+            if (Array.isArray(parsed.notifications)) {
+              parsed.notifications = parsed.notifications.filter((n) => n.kind !== 'bot');
+            }
+            parsed.botsOptionalMigrated = true;
+            this.persistNow(parsed);
           }
           // Prune expired sessions on boot
           const now = Date.now();

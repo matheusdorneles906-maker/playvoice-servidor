@@ -595,7 +595,7 @@ export function ChatView({
         {slashSuggestions.length > 0 && (
           <div className="absolute bottom-full left-5 right-5 mb-2 rounded-xl bg-[#1C212C] border border-white/[0.1] p-1.5 shadow-2xl z-30">
             <div className="px-2.5 py-1 text-[11px] font-medium text-[#8B95A7]">
-              Comandos de bot disponíveis
+              Comandos disponíveis
             </div>
             {slashSuggestions.map((item) => (
               <button
@@ -750,7 +750,7 @@ export function ChatView({
             }}
             placeholder={
               canSend
-                ? server ? `Conversar em #${channel.name} · / bots · @ mencionar` : `Mensagem para ${channel.name}`
+                ? server ? `Conversar em #${channel.name}${(server.bots || []).some((b) => b.enabled) ? ' · / comandos' : ''} · @ mencionar` : `Mensagem para ${channel.name}`
                 : 'Seu cargo não tem permissão para enviar mensagens neste canal.'
             }
             className="flex-1 bg-transparent text-sm text-white placeholder-[#6B7689] resize-none focus:outline-none max-h-32 leading-relaxed"

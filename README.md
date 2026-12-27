@@ -26,6 +26,17 @@ funcionalidades, contas ou dados existentes.
   sem diferenciar maiúsculas/acentos/espaços) e imitar o criador/equipe é
   recusado no cadastro e na edição do perfil.
 
+## Bots só se a pessoa quiser
+
+- Nenhum bot entra sozinho: servidor novo nasce sem bots e sem canal
+  `comandos-bot`.
+- Quem quiser adiciona em Configurações do servidor → **Bots e comandos**:
+  bot pronto (DJ PlayVoice, Juiz ou Guardião) ou bot personalizado.
+  Dá pra pausar e remover qualquer bot quando não quiser mais.
+- Na migração, os bots automáticos antigos (DJ/Juiz/Guardião que vieram
+  forçados) saem dos servidores existentes; bot adicionado de propósito
+  fica. Servidores, canais e contas das pessoas não são apagados.
+
 ## Rodar local
 
 Pré-requisito: Node.js 20+.

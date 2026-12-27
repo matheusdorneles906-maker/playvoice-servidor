@@ -22,6 +22,7 @@ interface ServerSettingsModalProps {
   onCreateRole: (data: { name: string; color: string; permissions: PermissionKey[]; hoist: boolean }) => Promise<void>;
   onDeleteRole: (roleId: string) => Promise<void>;
   onCreateBot: (data: {
+    preset?: string;
     name: string;
     description: string;
     avatarColor: string;
@@ -129,7 +130,7 @@ export function ServerSettingsModal({
               Configurações · {server.name}
             </h2>
             <p className="text-xs text-[#8B95A7]">
-              Gerencie cargos, permissões, bots personalizados, canais e convites.
+              Gerencie cargos, permissões, canais e convites. Bots são opcionais: só entram se você adicionar.
             </p>
           </div>
           <button
@@ -364,6 +365,62 @@ export function ServerSettingsModal({
 
           {tab === 'bots' && (
             <>
+              <p className="text-xs text-[#8B95A7] mb-3">
+                Bot só entra se você quiser. Nenhum bot é colocado sozinho no servidor — adicione
+                um dos prontos ou crie o seu, e remova quando não quiser mais.
+              </p>
+              {server.bots.length === 0 && (
+                <div className="rounded-xl bg-[#11141B] border border-dashed border-white/[0.12] p-4 text-center mb-3">
+                  <p className="text-sm font-medium text-white">Nenhum bot neste servidor</p>
+                  <p className="text-xs text-[#8B95A7] mt-1">
+                    Está tudo limpo. Se um dia quiser um bot, é só adicionar aqui.
+                  </p>
+                </div>
+              )}
+              {canManageBots && (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mb-3">
+                  {[
+                    { preset: 'music', name: 'DJ PlayVoice', desc: 'Música e fila do Spotify (/play, /skip…)', color: '#1DB954' },
+                    { preset: 'games', name: 'Juiz', desc: 'Dados, sorteios, times e enquetes (/dado…)', color: '#4F7CFF' },
+                    { preset: 'moderation', name: 'Guardião', desc: 'Avisos e ajuda de comandos (/ajuda…)', color: '#F59E0B' },
+                  ].map((p) => {
+                    const already = server.bots.some((b) => b.type === p.preset);
+                    return (
+                      <div key={p.preset} className="rounded-xl bg-[#11141B] border border-white/[0.06] p-3.5">
+                        <div className="flex items-center gap-2">
+                          <span className="h-8 w-8 rounded-lg flex items-center justify-center text-white shrink-0" style={{ backgroundColor: p.color }}>
+                            <Bot className="h-4 w-4" />
+                          </span>
+                          <span className="text-sm font-semibold text-white">{p.name}</span>
+                        </div>
+                        <p className="text-[11px] text-[#8B95A7] mt-1.5 leading-relaxed">{p.desc}</p>
+                        <button
+                          type="button"
+                          disabled={already}
+                          onClick={() =>
+                            onCreateBot({
+                              preset: p.preset,
+                              name: p.name,
+                              description: p.desc,
+                              avatarColor: p.color,
+                              commandName: '',
+                              commandDescription: '',
+                              responseTemplate: '',
+                            })
+                          }
+                          className={`mt-2.5 w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium ${
+                            already
+                              ? 'bg-white/[0.05] text-[#6B7689] cursor-default'
+                              : 'bg-[#4F7CFF] hover:bg-[#628BFF] text-white'
+                          }`}
+                        >
+                          {already ? 'Já está no servidor' : 'Adicionar bot'}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
               <div className="space-y-2.5">
                 {server.bots.map((bot) => (
                   <div
@@ -401,15 +458,14 @@ export function ServerSettingsModal({
                         >
                           {bot.enabled ? 'Ativo' : 'Pausado'}
                         </button>
-                        {bot.type === 'custom' && (
-                          <button
-                            type="button"
-                            onClick={() => onDeleteBot(bot.id)}
-                            className="p-1.5 rounded-lg text-[#8B95A7] hover:text-rose-400 hover:bg-rose-500/10"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          title="Remover bot do servidor"
+                          onClick={() => onDeleteBot(bot.id)}
+                          className="p-1.5 rounded-lg text-[#8B95A7] hover:text-rose-400 hover:bg-rose-500/10"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
                       </div>
                     )}
                   </div>

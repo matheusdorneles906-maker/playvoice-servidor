@@ -372,6 +372,36 @@ try {
   const relogin1 = await api('/api/account/login', { method: 'POST', body: { email: 'ana@teste.com', password: 'senha123' } });
   const relogin2 = await api('/api/account/verify', { method: 'POST', body: { challengeId: relogin1.data.challengeId, code: relogin1.data.mailCode } });
   check('desbanido consegue entrar de novo', relogin2.status === 200 && Boolean(relogin2.data.token));
+
+  // BOTS OPCIONAIS: nenhum bot entra sozinho; só se a pessoa adicionar
+  const boot2 = await api('/api/bootstrap', { token: ownerToken });
+  const allServers = [...(boot2.data.servers || []), ...(boot2.data.publicServers || [])];
+  check('servidores existentes sem bot forçado', allServers.length >= 3 && allServers.every((x) => (x.bots || []).length === 0), JSON.stringify(allServers.map((x) => x.bots?.length)));
+  check('sem canal automático comandos-bot', allServers.every((x) => !(x.channels || []).some((c) => c.name === 'comandos-bot')));
+  const srvBots = await api('/api/servers', { method: 'POST', token: ownerToken, body: { name: 'Sem Bot FC', isPublic: false } });
+  check('servidor novo nasce SEM bots', srvBots.status === 200 && (srvBots.data.server?.bots || []).length === 0);
+  const srvBotsId = srvBots.data.server.id;
+  const srvBotsChan = srvBots.data.server.channels.find((c) => c.type === 'text');
+  const addPreset = await api(`/api/servers/${srvBotsId}/bots`, { method: 'POST', token: ownerToken, body: { preset: 'games' } });
+  check('dono adiciona bot pronto se quiser (Juiz)', addPreset.status === 200 && addPreset.data.bot?.name === 'Juiz' && addPreset.data.bot?.id !== 'bot_juiz');
+  const addPresetDup = await api(`/api/servers/${srvBotsId}/bots`, { method: 'POST', token: ownerToken, body: { preset: 'games' } });
+  check('mesmo bot pronto não duplica', addPresetDup.status === 409);
+  const d = new Client('criador-bots');
+  await d.connect(ownerToken);
+  await d.waitFor('sync:snapshot');
+  d.clear();
+  d.send('message:create', { channelId: srvBotsChan.id, content: '/dado d6' });
+  await sleep(700);
+  const botReply = d.events.filter((e) => e.event === 'message:created').map((e) => e.payload).find((m) => m.isBot);
+  check('bot adicionado de propósito responde comando', Boolean(botReply), JSON.stringify(d.events.map((e) => e.event)));
+  const delPreset = await api(`/api/servers/${srvBotsId}/bots/${addPreset.data.bot.id}`, { method: 'DELETE', token: ownerToken });
+  check('dono remove o bot quando não quer mais', delPreset.status === 200);
+  d.clear();
+  d.send('message:create', { channelId: srvBotsChan.id, content: '/dado d6' });
+  await sleep(700);
+  const noReply = d.events.filter((e) => e.event === 'message:created').map((e) => e.payload).filter((m) => m.isBot);
+  check('sem bot no servidor, comando não gera resposta de bot', noReply.length === 0);
+  d.close();
 } catch (err) {
   fail++;
   console.log('FAIL  exceção: ' + (err?.stack || err));

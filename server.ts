@@ -53,7 +53,7 @@ import {
   renderOAuthCallbackHtml,
   saveSpotifySession,
 } from './server/oauthHelpers.ts';
-import { createDefaultBots, createDefaultRoles, makeId, store } from './server/store.ts';
+import { createDefaultRoles, createOptionalBot, makeId, store } from './server/store.ts';
 
 dotenv.config();
 
@@ -1340,7 +1340,7 @@ app.post('/api/servers', (req, res) => {
     createdAt: Date.now(),
     roles,
     channels: [generalCh, voiceCh],
-    bots: createDefaultBots(),
+    bots: [], // servidor novo nasce SEM bot; só entra se o dono adicionar
     memberRoleIds: {
       [user.id]: [roles[0].id],
     },
@@ -1361,11 +1361,10 @@ app.post('/api/servers', (req, res) => {
       id: makeId('msg'),
       channelId: generalCh.id,
       serverId: id,
-      authorId: 'bot_guardiao',
-      authorName: 'Guardião',
-      authorColor: '#F59E0B',
-      isBot: true,
-      content: `Servidor **${name}** criado por ${user.name}. Convide amigos usando o código \`${srv.invites[0].code}\` ou digite \`/ajuda\`.`,
+      authorId: user.id,
+      authorName: user.name,
+      authorColor: user.avatarColor,
+      content: `Servidor **${name}** criado por ${user.name}. Convide amigos usando o código \`${srv.invites[0].code}\`.`,
       createdAt: Date.now(),
       reactions: [],
     },
@@ -1683,6 +1682,24 @@ app.post('/api/servers/:serverId/bots', (req, res) => {
   }
   if (!store.hasPermission(srv, user.id, 'manage_bots')) {
     res.status(403).json({ error: 'Seu cargo não tem permissão para gerenciar bots.' });
+    return;
+  }
+  // Bot pronto (DJ/Juiz/Guardião) só entra se a pessoa adicionar de propósito
+  const presetType = cleanText(req.body?.preset, 20);
+  if (presetType) {
+    const preset = createOptionalBot(presetType as ServerBot['type']);
+    if (!preset) {
+      res.status(400).json({ error: 'Bot não encontrado no catálogo.' });
+      return;
+    }
+    if (srv.bots.some((b) => b.type === preset.type)) {
+      res.status(409).json({ error: `O bot ${preset.name} já está neste servidor.` });
+      return;
+    }
+    srv.bots.push(preset);
+    store.scheduleSave();
+    broadcastServerUpdated(srv);
+    res.json({ bot: preset });
     return;
   }
   const name = cleanText(req.body?.name, 28);

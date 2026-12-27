@@ -148,17 +148,6 @@ export function ChannelSidebar({
                 <span>Cargos e permissões</span>
                 <Shield className="h-4 w-4 text-[#94A3B8]" />
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMenuOpen(false);
-                  onOpenServerSettings('bots');
-                }}
-                className="w-full flex items-center justify-between px-2.5 py-2 rounded-md text-[#E6E9F0] hover:bg-white/[0.06] transition-colors"
-              >
-                <span>Bots e comandos</span>
-                <Settings className="h-4 w-4 text-[#94A3B8]" />
-              </button>
               {canManageChannels && (
                 <button
                   type="button"
