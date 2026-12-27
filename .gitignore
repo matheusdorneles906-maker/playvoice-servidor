@@ -1,0 +1,10 @@
+node_modules/
+dist/
+build-android/
+out/
+data/
+.env
+.test.html
+wallpaper-teste.png
+tests/node_modules/
+*.log

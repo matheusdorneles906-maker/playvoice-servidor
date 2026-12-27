@@ -1,0 +1,10 @@
+{
+  "name": "PLAYVOICE 2.0",
+  "description": "Comunicador gamer premium com voz WebRTC, salas públicas e privadas, amigos, chamadas, chat, temas, papel de parede da galeria, bots e música sincronizada.",
+  "requestFramePermissions": [
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

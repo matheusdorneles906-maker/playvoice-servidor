@@ -1,0 +1,446 @@
+import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, KeyRound, Lock, Mail, RefreshCw, ShieldCheck, User } from 'lucide-react';
+import type { AuthSessionResponse } from '../../shared/types';
+import { MailCodeCard } from './MailCodeCard';
+import { playNotificationChime } from '../lib/sound';
+import { apiUrl } from '../lib/api';
+
+interface AuthGateProps {
+  onAuthenticated: (session: AuthSessionResponse) => void;
+}
+
+interface ActiveChallenge {
+  challengeId: string;
+  email: string;
+  purpose: 'login' | 'register';
+  expiresAt: number;
+  mailCode: string;
+}
+
+const AVATAR_COLORS = ['#4F7CFF', '#22C55E', '#F59E0B', '#EF4444', '#8B5CF6', '#14B8A6'];
+
+export function AuthGate({ onAuthenticated }: AuthGateProps) {
+  const [mode, setMode] = useState<'login' | 'register'>('register');
+  const [name, setName] = useState('');
+  const [handle, setHandle] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [avatarColor, setAvatarColor] = useState(AVATAR_COLORS[0]);
+
+  const [challenge, setChallenge] = useState<ActiveChallenge | null>(null);
+  const [digits, setDigits] = useState<string[]>(['', '', '', '']);
+  const [resendCooldown, setResendCooldown] = useState(0);
+
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const digitRefs = useRef<(HTMLInputElement | null)[]>([]);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const t = window.setInterval(() => {
+      setResendCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(t);
+  }, [resendCooldown]);
+
+  const handleRequestAccess = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setSubmitting(true);
+    try {
+      const endpoint = apiUrl(mode === 'register' ? '/api/account/register' : '/api/account/login');
+      const body =
+        mode === 'register'
+          ? { name: name.trim(), handle: handle.trim(), email: email.trim(), password, avatarColor }
+          : { email: email.trim(), password };
+
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const data = (await res.json()) as Partial<ActiveChallenge> & { error?: string };
+      if (!res.ok || !data.challengeId || !data.mailCode) {
+        setError(data.error || 'Não foi possível solicitar o código.');
+        return;
+      }
+
+      setChallenge({
+        challengeId: data.challengeId,
+        email: data.email || email.trim(),
+        purpose: mode,
+        expiresAt: data.expiresAt || Date.now() + 5 * 60 * 1000,
+        mailCode: data.mailCode,
+      });
+      setDigits(['', '', '', '']);
+      setResendCooldown(20);
+      playNotificationChime();
+      window.setTimeout(() => digitRefs.current[0]?.focus(), 100);
+    } catch {
+      setError('Sem comunicação com o servidor. Verifique sua internet.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleVerify = async (codeOverride?: string) => {
+    if (!challenge) return;
+    const code = (codeOverride ?? digits.join('')).replace(/\D/g, '').slice(0, 4);
+    if (code.length !== 4) {
+      setError('Digite os 4 dígitos recebidos na cartinha.');
+      return;
+    }
+    setError(null);
+    setSubmitting(true);
+    try {
+      const res = await fetch(apiUrl('/api/account/verify'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ challengeId: challenge.challengeId, code }),
+      });
+      const data = (await res.json()) as Partial<AuthSessionResponse> & { error?: string };
+      if (!res.ok || !data.token || !data.user) {
+        setError(data.error || 'Código incorreto.');
+        return;
+      }
+      setChallenge(null);
+      onAuthenticated({
+        token: data.token,
+        user: data.user,
+        email: data.email || challenge.email,
+        preferences: data.preferences || {},
+      });
+    } catch {
+      setError('Falha ao validar código. Verifique sua conexão.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleResend = async () => {
+    if (!challenge || resendCooldown > 0) return;
+    setError(null);
+    setSubmitting(true);
+    try {
+      const res = await fetch(apiUrl('/api/account/resend'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ challengeId: challenge.challengeId }),
+      });
+      const data = (await res.json()) as { mailCode?: string; expiresAt?: number; error?: string };
+      if (!res.ok || !data.mailCode) {
+        setError(data.error || 'Não foi possível reenviar.');
+        return;
+      }
+      setChallenge({
+        ...challenge,
+        mailCode: data.mailCode,
+        expiresAt: data.expiresAt || Date.now() + 5 * 60 * 1000,
+      });
+      setDigits(['', '', '', '']);
+      setResendCooldown(20);
+      playNotificationChime();
+    } catch {
+      setError('Sem conexão com o servidor.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDigitChange = (idx: number, raw: string) => {
+    const clean = raw.replace(/\D/g, '');
+    if (clean.length > 1) {
+      const split = clean.slice(0, 4).split('');
+      const next = ['', '', '', ''];
+      split.forEach((d, i) => (next[i] = d));
+      setDigits(next);
+      const focusIdx = Math.min(3, split.length);
+      digitRefs.current[focusIdx]?.focus();
+      return;
+    }
+    const next = [...digits];
+    next[idx] = clean;
+    setDigits(next);
+    if (clean && idx < 3) {
+      digitRefs.current[idx + 1]?.focus();
+    }
+  };
+
+  const handleAutoFill = (code: string) => {
+    const chars = code.replace(/\D/g, '').slice(0, 4).split('');
+    if (chars.length !== 4) return;
+    setDigits(chars);
+    setError(null);
+    digitRefs.current[3]?.focus();
+  };
+
+  return (
+    <div className="min-h-screen w-screen bg-[#0B0D12] text-[#E6E9F0] flex items-center justify-center p-4 relative overflow-hidden">
+      {/* Subtle radial atmosphere */}
+      <div
+        className="pointer-events-none absolute inset-0 opacity-40"
+        style={{
+          background:
+            'radial-gradient(circle at 20% 15%, rgba(79,124,255,0.16), transparent 45%), radial-gradient(circle at 85% 85%, rgba(29,185,84,0.08), transparent 45%)',
+        }}
+      />
+
+      <div className="relative z-10 w-full max-w-[440px]">
+        {/* Brand */}
+        <div className="flex flex-col items-center text-center mb-7 space-y-2">
+          <div className="h-12 w-12 rounded-2xl bg-[#4F7CFF] text-white font-display font-bold text-xl flex items-center justify-center shadow-lg">
+            P
+          </div>
+          <h1 className="font-display font-bold text-2xl text-white tracking-tight">PLAY<span className="pv-neon-text">VOICE</span> <span className="text-sm align-top text-[#8B95A7]">2.0</span></h1>
+          <p className="text-sm text-[#8B95A7] max-w-xs">
+            Comunicação gamer premium: voz online, salas, amigos, chamadas e música para o seu squad.
+          </p>
+        </div>
+
+        {/* Auth Card */}
+        <div className="rounded-2xl bg-[#161A23] border border-white/[0.08] p-6 shadow-2xl space-y-5">
+          {!challenge ? (
+            <>
+              <div className="flex bg-[#11141B] p-1 rounded-xl">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('register');
+                    setError(null);
+                  }}
+                  className={`flex-1 py-2 text-xs font-semibold rounded-lg transition-colors ${
+                    mode === 'register'
+                      ? 'bg-[#1C212C] text-white shadow-sm'
+                      : 'text-[#8B95A7] hover:text-white'
+                  }`}
+                >
+                  Criar conta
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('login');
+                    setError(null);
+                  }}
+                  className={`flex-1 py-2 text-xs font-semibold rounded-lg transition-colors ${
+                    mode === 'login'
+                      ? 'bg-[#1C212C] text-white shadow-sm'
+                      : 'text-[#8B95A7] hover:text-white'
+                  }`}
+                >
+                  Entrar
+                </button>
+              </div>
+
+              <form onSubmit={handleRequestAccess} className="space-y-3.5">
+                {mode === 'register' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <label className="block space-y-1.5">
+                      <span className="text-xs text-[#94A3B8]">Nome de exibição</span>
+                      <div className="relative">
+                        <User className="h-4 w-4 text-[#6B7689] absolute left-3 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          value={name}
+                          onChange={(e) => setName(e.target.value)}
+                          placeholder="Seu nome"
+                          required
+                          autoFocus
+                          className="w-full bg-[#11141B] border border-white/[0.09] rounded-xl pl-9 pr-3 py-2.5 text-sm text-white placeholder-[#5D6679] focus:outline-none focus:border-[#4F7CFF]"
+                        />
+                      </div>
+                    </label>
+                    <label className="block space-y-1.5">
+                      <span className="text-xs text-[#94A3B8]">@usuário (opcional)</span>
+                      <input
+                        type="text"
+                        value={handle}
+                        onChange={(e) => setHandle(e.target.value)}
+                        placeholder="ex.: matheus"
+                        className="w-full bg-[#11141B] border border-white/[0.09] rounded-xl px-3 py-2.5 text-sm text-white placeholder-[#5D6679] focus:outline-none focus:border-[#4F7CFF]"
+                      />
+                    </label>
+                  </div>
+                )}
+
+                <label className="block space-y-1.5">
+                  <span className="text-xs text-[#94A3B8]">E-mail</span>
+                  <div className="relative">
+                    <Mail className="h-4 w-4 text-[#6B7689] absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="voce@exemplo.com"
+                      required
+                      autoFocus={mode === 'login'}
+                      className="w-full bg-[#11141B] border border-white/[0.09] rounded-xl pl-9 pr-3 py-2.5 text-sm text-white placeholder-[#5D6679] focus:outline-none focus:border-[#4F7CFF]"
+                    />
+                  </div>
+                </label>
+
+                <label className="block space-y-1.5">
+                  <span className="text-xs text-[#94A3B8]">Senha</span>
+                  <div className="relative">
+                    <Lock className="h-4 w-4 text-[#6B7689] absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Mínimo 6 caracteres"
+                      minLength={6}
+                      required
+                      className="w-full bg-[#11141B] border border-white/[0.09] rounded-xl pl-9 pr-3 py-2.5 text-sm text-white placeholder-[#5D6679] focus:outline-none focus:border-[#4F7CFF]"
+                    />
+                  </div>
+                </label>
+
+                {mode === 'register' && (
+                  <div className="space-y-1.5 pt-0.5">
+                    <span className="text-xs text-[#94A3B8]">Cor do avatar</span>
+                    <div className="flex items-center gap-2">
+                      {AVATAR_COLORS.map((c) => (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => setAvatarColor(c)}
+                          className={`h-7 w-7 rounded-full transition-transform ${
+                            avatarColor === c ? 'ring-2 ring-white scale-110' : 'opacity-65 hover:opacity-100'
+                          }`}
+                          style={{ backgroundColor: c }}
+                          aria-label={`Cor ${c}`}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {error && (
+                  <p role="alert" className="text-xs text-rose-300 bg-rose-500/10 border border-rose-500/25 rounded-lg px-3 py-2">
+                    {error}
+                  </p>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="w-full py-2.5 rounded-xl bg-[#4F7CFF] hover:bg-[#628BFF] disabled:opacity-50 text-white text-sm font-semibold transition-colors flex items-center justify-center gap-2 mt-1"
+                >
+                  <KeyRound className="h-4 w-4" />
+                  <span>
+                    {submitting
+                      ? 'Enviando cartinha…'
+                      : mode === 'register'
+                        ? 'Criar conta e receber código'
+                        : 'Entrar e receber código'}
+                  </span>
+                </button>
+              </form>
+
+              <p className="text-[11px] text-[#6B7689] text-center leading-relaxed">
+                O código de 4 dígitos chega na hora pela cartinha no canto direito. Sua conta e seus
+                servidores ficam salvos automaticamente.
+              </p>
+            </>
+          ) : (
+            <div className="space-y-5">
+              <button
+                type="button"
+                onClick={() => {
+                  setChallenge(null);
+                  setError(null);
+                }}
+                className="inline-flex items-center gap-1.5 text-xs text-[#8B95A7] hover:text-white transition-colors"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                <span>Voltar</span>
+              </button>
+
+              <div className="space-y-1">
+                <div className="flex items-center gap-2 text-[#4F7CFF]">
+                  <ShieldCheck className="h-5 w-5" />
+                  <h2 className="font-display font-semibold text-white text-base">
+                    Confirme o código de 4 dígitos
+                  </h2>
+                </div>
+                <p className="text-xs text-[#8B95A7] leading-relaxed">
+                  Abra a cartinha no canto inferior direito enviada para{' '}
+                  <strong className="text-[#E6E9F0]">{challenge.email}</strong>.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-4 gap-3">
+                {digits.map((d, idx) => (
+                  <input
+                    key={idx}
+                    ref={(el) => {
+                      digitRefs.current[idx] = el;
+                    }}
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={4}
+                    value={d}
+                    onChange={(e) => handleDigitChange(idx, e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Backspace' && !d && idx > 0) {
+                        digitRefs.current[idx - 1]?.focus();
+                      } else if (e.key === 'Enter' && digits.join('').length === 4) {
+                        handleVerify();
+                      }
+                    }}
+                    aria-label={`Dígito ${idx + 1}`}
+                    className="h-14 w-full text-center font-mono tabular-nums text-2xl font-bold rounded-xl bg-[#11141B] border border-white/[0.12] text-white focus:outline-none focus:border-[#4F7CFF] transition-colors"
+                  />
+                ))}
+              </div>
+
+              {error && (
+                <p role="alert" className="text-xs text-rose-300 bg-rose-500/10 border border-rose-500/25 rounded-lg px-3 py-2">
+                  {error}
+                </p>
+              )}
+
+              <button
+                type="button"
+                disabled={submitting || digits.join('').length !== 4}
+                onClick={() => handleVerify()}
+                className="w-full py-2.5 rounded-xl bg-[#4F7CFF] hover:bg-[#628BFF] disabled:opacity-40 text-white text-sm font-semibold transition-colors"
+              >
+                {submitting ? 'Confirmando…' : 'Confirmar e entrar'}
+              </button>
+
+              <div className="flex items-center justify-center">
+                <button
+                  type="button"
+                  disabled={resendCooldown > 0 || submitting}
+                  onClick={handleResend}
+                  className="inline-flex items-center gap-1.5 text-xs text-[#94A3B8] hover:text-white disabled:opacity-45 transition-colors"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  <span>
+                    {resendCooldown > 0
+                      ? `Reenviar cartinha em ${resendCooldown}s`
+                      : 'Reenviar cartinha'}
+                  </span>
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Animated Mail Envelope Card in Bottom-Right Corner */}
+      {challenge && (
+        <MailCodeCard
+          code={challenge.mailCode}
+          email={challenge.email}
+          purpose={challenge.purpose}
+          expiresAt={challenge.expiresAt}
+          onAutoFill={handleAutoFill}
+          onDismiss={() => setChallenge(null)}
+        />
+      )}
+    </div>
+  );
+}

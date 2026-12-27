@@ -1,0 +1,37 @@
+# PLAYVOICE 2.0 — servidor Node + WebSocket (Render Blueprint)
+# IMPORTANTE: manter o nome do serviço "playvoice-ths" — o APK já vem com
+# esse endereço embutido e escondido, e conecta sozinho ao abrir.
+# Plano free dorme quando fica ocioso e acorda na primeira conexão
+# (o app mostra "Conectando ao PlayVoice…" e tenta de novo sozinho).
+# ATENÇÃO: no plano free o disco é temporário — contas/servidores podem
+# resetar quando o serviço reinicia. Para guardar de verdade, ligue um
+# disco persistente (plano pago) montado em /opt/render/project/src/data
+# ou um banco externo depois.
+services:
+  - type: web
+    name: playvoice-ths
+    runtime: node
+    plan: free
+    region: virginia
+    branch: main
+    buildCommand: npm install --legacy-peer-deps --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: APP_URL
+        value: https://playvoice-ths.onrender.com
+      # DONO: a primeira conta criada no servidor novo já vira dona verificada.
+      # Se quiser travar no seu @usuário, preencha OWNER_USERNAME no Render
+      # com o seu @ (ex.: matheus) antes de criar a conta.
+      - key: OWNER_USERNAME
+        sync: false
+      # Opcionais (música): crie o app no Spotify Developer e preencha no Render.
+      - key: SPOTIFY_CLIENT_ID
+        sync: false
+      - key: SPOTIFY_CLIENT_SECRET
+        sync: false
