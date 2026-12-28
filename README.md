@@ -91,3 +91,8 @@ Limites honestos:
   link/embed/fila sincronizada e músicas do aparelho funcionam.
 - O código de acesso da conta é mostrado na cartinha dentro do app;
   não há envio real de e-mail configurado.
+- **Recuperação de senha (2.0.8)**: toda conta recebe um código de
+  recuperação ao ser criada (mostrado uma vez, só o hash fica no servidor).
+  "Esqueci minha senha" usa e-mail + código guardado + nova senha; o código
+  é de uso único e um novo é gerado. Logado, dá pra gerar outro em
+  Configurações → Conta e segurança.
