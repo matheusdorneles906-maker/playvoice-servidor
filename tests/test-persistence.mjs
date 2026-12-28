@@ -14,7 +14,7 @@ function check(name, cond, extra = '') {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------- 1) Adaptador Postgres com pool mock ----------
-const { PostgresPersistence, JsonFilePersistence, needsSsl } = await import('../server/persistence.ts');
+const { PostgresPersistence, JsonFilePersistence, needsSsl, sanitizeDatabaseUrl, scrubDbError } = await import('../server/persistence.ts');
 
 const table = new Map();
 const queries = [];
@@ -44,6 +44,15 @@ check('SSL ligado para Neon/Supabase', needsSsl('postgres://u:p@ep-x.neon.tech/d
 check('SSL desligado para Postgres local', needsSsl('postgres://u:p@localhost:5432/db') === false);
 check('SSL respeita sslmode=disable', needsSsl('postgres://u:p@host/db?sslmode=disable') === false);
 
+// Connection string colada à mão no Render (Neon novo, com channel_binding)
+const neon = 'postgresql://user:secret@ep-x-pooler.sa-east-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require';
+const cleanNeon = sanitizeDatabaseUrl(neon);
+check('sanitize remove channel_binding e sslmode do Neon', !cleanNeon.includes('channel_binding') && !cleanNeon.includes('sslmode') && cleanNeon.startsWith('postgresql://user:secret@ep-x-pooler'), cleanNeon.replace('secret', '***'));
+check('sanitize aceita aspas e prefixo psql', sanitizeDatabaseUrl(`psql '${neon}'`).startsWith('postgresql://user:'));
+check('sanitize aceita aspas duplas e ponto e vírgula', sanitizeDatabaseUrl(`"${neon}";`).startsWith('postgresql://user:'));
+const scrubbed = scrubDbError(Object.assign(new Error(`connect failed ${neon} password=secret`), { code: 'ECONNREFUSED' }));
+check('erro do banco sai sem segredo', scrubbed.startsWith('ECONNREFUSED') && !scrubbed.includes('secret') && !scrubbed.includes('neon.tech'), scrubbed);
+
 const jsonFile = '/tmp/rsdiscord-persist-test/store.json';
 fs.rmSync('/tmp/rsdiscord-persist-test', { recursive: true, force: true });
 const jf = new JsonFilePersistence(jsonFile);
@@ -70,12 +79,13 @@ const srv = spawn('node', ['--import', 'tsx', 'server.ts'], {
 srv.stderr.on('data', (d) => process.stderr.write('[server] ' + d));
 try {
   let health = null;
-  for (let i = 0; i < 40 && !health; i++) {
+  for (let i = 0; i < 90 && !health; i++) {
     try { const r = await fetch(BASE + '/api/health'); if (r.ok) health = await r.json(); } catch {}
     if (!health) await sleep(500);
   }
   check('servidor sobe mesmo com banco fora do ar', Boolean(health), JSON.stringify(health));
-  check('health 2.3.0 informa armazenamento json (reserva)', health?.version === '2.3.0' && health?.storage === 'json', JSON.stringify(health));
+  check('health 2.3.1 informa armazenamento json (reserva)', health?.version === '2.3.1' && health?.storage === 'json', JSON.stringify(health));
+  check('health expõe storageError sem segredo', typeof health?.storageError === 'string' && health.storageError.length > 0 && !health.storageError.includes('postgres://'), JSON.stringify(health));
   check('estado inicial gravado no JSON de reserva', fs.existsSync(path.join(DATA, 'pulso-store.json')));
 } finally {
   srv.kill('SIGTERM');

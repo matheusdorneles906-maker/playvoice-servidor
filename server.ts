@@ -950,7 +950,16 @@ app.put('/api/spotify/player/volume', async (req, res) => {
 // ---------- Connectivity Health Check & Account Auth Routes ----------
 
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, app: 'playvoice', version: '2.3.0', storage: store.storageKind, serverTime: Date.now() });
+  res.json({
+    ok: true,
+    app: 'playvoice',
+    version: '2.3.1',
+    storage: store.storageKind,
+    // Só quando o banco externo falhou (mensagem sem segredo), para
+    // diagnosticar a ligação do DATABASE_URL sem abrir os logs.
+    ...(store.storageError ? { storageError: store.storageError } : {}),
+    serverTime: Date.now(),
+  });
 });
 
 app.post('/api/account/register', (req, res) => {

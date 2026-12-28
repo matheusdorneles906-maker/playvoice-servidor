@@ -101,17 +101,53 @@ export function needsSsl(databaseUrl: string): boolean {
   }
 }
 
+// A connection string é colada à mão no painel do Render e pode vir com
+// aspas em volta, prefixo "psql", ponto e vírgula ou quebra de linha.
+// Também removemos parâmetros que o driver `pg` trata mal:
+// - channel_binding=require (Neon novo): nem toda versão aceita;
+// - sslmode/uselibpqcompat: o `pg` atual trata sslmode=require como
+//   verify-full e isso pode derrubar a conexão (certificado da cadeia
+//   do pooler). Quem manda no TLS é a opção `ssl` explícita abaixo.
+export function sanitizeDatabaseUrl(raw: string): string {
+  let value = (raw ?? '').trim();
+  const match = value.match(/postgres(?:ql)?:\/\/[^\s'"]+/i);
+  if (match) value = match[0];
+  value = value.replace(/;+$/, '').trim();
+  try {
+    const url = new URL(value);
+    url.searchParams.delete('channel_binding');
+    url.searchParams.delete('sslmode');
+    url.searchParams.delete('uselibpqcompat');
+    return url.toString();
+  } catch {
+    return value;
+  }
+}
+
+// Mensagem de erro segura para log/health: sem URL, usuário ou senha.
+export function scrubDbError(err: unknown): string {
+  const e = err as { code?: string; message?: string } | null;
+  let message = String(e?.message ?? err ?? 'erro desconhecido');
+  message = message
+    .replace(/postgres(?:ql)?:\/\/[^\s'"]+/gi, '[connection-string]')
+    .replace(/password[^\s]*/gi, '[senha]')
+    .slice(0, 200);
+  return e?.code ? `${e.code}: ${message}` : message;
+}
+
 export async function createPostgresPersistence(databaseUrl: string): Promise<PostgresPersistence> {
   const { Pool } = await import('pg');
+  const clean = sanitizeDatabaseUrl(databaseUrl);
   const pool = new Pool({
-    connectionString: databaseUrl,
+    connectionString: clean,
     ssl: needsSsl(databaseUrl) ? { rejectUnauthorized: false } : undefined,
     max: 3,
     idleTimeoutMillis: 30_000,
-    connectionTimeoutMillis: 15_000,
+    // Neon gratuito "acorda" o compute na primeira conexão: dá tempo.
+    connectionTimeoutMillis: 30_000,
   });
   pool.on('error', (err) => {
-    console.error('[rsdiscord] erro no pool do banco:', err.message);
+    console.error('[rsdiscord] erro no pool do banco:', scrubDbError(err));
   });
   return new PostgresPersistence(pool as unknown as PgQueryable);
 }

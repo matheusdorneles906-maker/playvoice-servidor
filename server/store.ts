@@ -20,6 +20,7 @@ import type { StoredAccount, StoredSession } from './auth.ts';
 import { SESSION_TTL_MS, sha256Hex } from './auth.ts';
 import {
   createPostgresPersistence,
+  scrubDbError,
   type StatePersistence,
 } from './persistence.ts';
 
@@ -556,6 +557,10 @@ class PulsoStore {
   private db: StatePersistence | null = null;
   private dbSaveChain: Promise<void> = Promise.resolve();
   private dbSaveQueued = false;
+  private dbRetryTimer: NodeJS.Timeout | null = null;
+  // Último erro ao ligar o banco (sem segredo), exposto no /api/health
+  // como storageError para diagnosticar sem precisar dos logs do Render.
+  storageError: string | null = null;
 
   constructor() {
     this.state = this.load();
@@ -577,30 +582,60 @@ class PulsoStore {
       console.log('[rsdiscord] armazenamento: JSON local (sem DATABASE_URL)');
       return;
     }
-    try {
-      const persistence = await createPostgresPersistence(databaseUrl);
-      const raw = await persistence.load();
-      this.db = persistence;
-      if (raw) {
-        const parsed = JSON.parse(raw) as PersistedState;
-        if (parsed && Array.isArray(parsed.servers) && Array.isArray(parsed.users)) {
-          this.state = this.normalize(parsed);
-          console.log('[rsdiscord] armazenamento: Postgres (estado carregado do banco)');
-        } else {
-          console.error('[rsdiscord] estado do banco inválido; mantendo o estado local e regravando');
-        }
-      } else {
-        console.log('[rsdiscord] armazenamento: Postgres (migrando o estado atual para o banco)');
+    // Neon gratuito acorda o compute na primeira conexão e o Render pode
+    // ter um soluço de rede na subida: tenta algumas vezes antes de
+    // desistir, e se mesmo assim falhar continua tentando em segundo
+    // plano (antes, uma falha na subida deixava o app no JSON para
+    // sempre, até o próximo reinício).
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        await this.connectPostgres(databaseUrl, true);
+        return;
+      } catch (err) {
+        this.storageError = scrubDbError(err);
+        console.error(`[rsdiscord] tentativa ${attempt}/2 de ligar o Postgres falhou:`, this.storageError);
+        if (attempt < 2) await new Promise((r) => setTimeout(r, 2000));
       }
-      this.persistNow(this.state);
-      await this.dbSaveChain;
-    } catch (err) {
-      // Banco fora do ar não derruba o app: segue no JSON e tenta gravar
-      // no banco de novo a cada salvamento futuro (db continua ligado só
-      // se a conexão inicial funcionou).
-      console.error('[rsdiscord] falha ao ligar o Postgres, seguindo no JSON local:', err);
-      this.db = null;
     }
+    console.error('[rsdiscord] seguindo no JSON local; nova tentativa em segundo plano a cada 60s');
+    this.scheduleDbRetry(databaseUrl);
+  }
+
+  private scheduleDbRetry(databaseUrl: string): void {
+    if (this.dbRetryTimer || this.db) return;
+    this.dbRetryTimer = setTimeout(() => {
+      this.dbRetryTimer = null;
+      // Em segundo plano o estado vivo é a verdade: grava ele no banco
+      // (não sobrescreve contas criadas enquanto estava no JSON).
+      this.connectPostgres(databaseUrl, false)
+        .then(() => console.log('[rsdiscord] Postgres ligado na nova tentativa; estado migrado'))
+        .catch((err) => {
+          this.storageError = scrubDbError(err);
+          console.error('[rsdiscord] nova tentativa do Postgres falhou:', this.storageError);
+          this.scheduleDbRetry(databaseUrl);
+        });
+    }, 60_000);
+    this.dbRetryTimer.unref?.();
+  }
+
+  private async connectPostgres(databaseUrl: string, loadFromDb: boolean): Promise<void> {
+    const persistence = await createPostgresPersistence(databaseUrl);
+    const raw = await persistence.load();
+    this.db = persistence;
+    this.storageError = null;
+    if (loadFromDb && raw) {
+      const parsed = JSON.parse(raw) as PersistedState;
+      if (parsed && Array.isArray(parsed.servers) && Array.isArray(parsed.users)) {
+        this.state = this.normalize(parsed);
+        console.log('[rsdiscord] armazenamento: Postgres (estado carregado do banco)');
+      } else {
+        console.error('[rsdiscord] estado do banco inválido; mantendo o estado local e regravando');
+      }
+    } else {
+      console.log('[rsdiscord] armazenamento: Postgres (migrando o estado atual para o banco)');
+    }
+    this.persistNow(this.state);
+    await this.dbSaveChain;
   }
 
   private load(): PersistedState {
@@ -737,8 +772,10 @@ class PulsoStore {
       if (!this.db) return;
       try {
         await this.db.save(JSON.stringify(this.state));
+        this.storageError = null;
       } catch (err) {
-        console.error('[rsdiscord] falha ao gravar no Postgres (JSON local continua salvo):', err);
+        this.storageError = scrubDbError(err);
+        console.error('[rsdiscord] falha ao gravar no Postgres (JSON local continua salvo):', this.storageError);
       }
     });
   }
