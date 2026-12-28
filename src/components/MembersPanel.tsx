@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Bot, Check, Shield } from 'lucide-react';
 import type { Role, ServerData, UserProfile } from '../../shared/types';
 import { Avatar } from './Avatar';
+import { CopyHandle } from './CopyHandle';
 import { AdminBadge, OwnerBadge, VerifiedBadge } from './VerifiedBadge';
 
 interface MembersPanelProps {
@@ -40,7 +41,7 @@ function ProfileCover({ member }: { member: UserProfile }) {
         {member.verified && <VerifiedBadge size={13} />}
         {member.isOwner && <OwnerBadge />}
         {member.isAdmin && !member.isOwner && <AdminBadge />}
-        <span className="font-normal opacity-80">@{member.handle}</span>
+        <CopyHandle handle={member.handle} className="font-normal opacity-80" />
       </div>
     </div>
   );

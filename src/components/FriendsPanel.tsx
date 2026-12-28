@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { CopyHandle } from './CopyHandle';
 import {
   ArrowLeft,
   Ban,
@@ -123,7 +124,7 @@ export function FriendsPanel(props: FriendsPanelProps) {
                 {other.isAdmin && !other.isOwner && <AdminBadge />}
               </div>
               <div className="text-[11px] text-[#8B95A7]">
-                {onlineUserIds.includes(other.id) ? 'Online agora' : 'Offline'} · @{other.handle}
+                {onlineUserIds.includes(other.id) ? 'Online agora' : 'Offline'} · <CopyHandle handle={other.handle} />
               </div>
             </div>
             <button
@@ -231,7 +232,7 @@ export function FriendsPanel(props: FriendsPanelProps) {
                     {from.verified && <VerifiedBadge size={14} />}
 
                   </div>
-                  <div className="text-[11px] text-[#8B95A7]">@{from.handle} quer ser seu amigo</div>
+                  <div className="text-[11px] text-[#8B95A7]"><CopyHandle handle={from.handle} /> quer ser seu amigo</div>
                 </div>
                 <button
                   type="button"
@@ -308,7 +309,7 @@ export function FriendsPanel(props: FriendsPanelProps) {
                         {groupMode && selected && <Check className="h-4 w-4 text-emerald-400" />}
                       </span>
                       <span className="block text-[11px] text-[#8B95A7] truncate">
-                        {inVoice ? '🔊 Em uma sala de voz' : online ? friend.activity || 'Online' : 'Offline'} · @{friend.handle}
+                        {inVoice ? '🔊 Em uma sala de voz' : online ? friend.activity || 'Online' : 'Offline'} · <CopyHandle handle={friend.handle} />
                       </span>
                     </span>
                   </button>
@@ -428,7 +429,7 @@ export function FriendsPanel(props: FriendsPanelProps) {
           {blocked.map((u) => (
             <div key={u.id} className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-[#161A23] border border-white/[0.06]">
               <Avatar name={u.name} src={u.avatarUrl} color={u.avatarColor} size="xs" />
-              <span className="flex-1 text-xs text-white truncate">{u.name} · @{u.handle}</span>
+              <span className="flex-1 text-xs text-white truncate">{u.name} · <CopyHandle handle={u.handle} /></span>
               <button
                 type="button"
                 onClick={() => api(`/api/users/${u.id}/block`, 'POST', { block: false })}

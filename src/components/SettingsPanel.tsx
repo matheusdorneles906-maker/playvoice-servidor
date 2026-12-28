@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { CopyHandle } from './CopyHandle';
 import {
   Accessibility,
   Bell,
@@ -257,7 +258,7 @@ export function SettingsPanel(props: SettingsPanelProps) {
               {user.name}
               {user.verified && <VerifiedBadge size={14} />}
               {user.isOwner && <OwnerBadge />}
-              <span>@{user.handle}</span>
+              <CopyHandle handle={user.handle} />
             </p>
           </div>
           <button type="button" onClick={props.onClose} className="p-2 rounded-xl text-[#8B95A7] hover:text-white hover:bg-white/[0.06]" aria-label="Fechar">
@@ -332,7 +333,7 @@ export function SettingsPanel(props: SettingsPanelProps) {
                       {user.isOwner && <OwnerBadge />}
                     </div>
                     <div className="text-xs text-[#8B95A7] truncate">
-                      @{handle}
+                      <CopyHandle handle={handle} />
                       {stats?.joinedAt
                         ? ` · no RS Discord desde ${new Date(stats.joinedAt).toLocaleDateString('pt-BR')}`
                         : ''}
