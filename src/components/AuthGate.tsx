@@ -5,7 +5,7 @@ import { MailCodeCard } from './MailCodeCard';
 import { RecoveryCodeCard } from './RecoveryCodeCard';
 import { playNotificationChime } from '../lib/sound';
 import { apiUrl } from '../lib/api';
-import playvoiceLogo from '../assets/images/playvoice-logo.png';
+import playvoiceLogo from '../assets/playvoice-logo';
 
 interface AuthGateProps {
   onAuthenticated: (session: AuthSessionResponse) => void;

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Bell, Disc3, Plus } from 'lucide-react';
 import type { ServerData } from '../../shared/types';
+import playvoiceLogo from '../assets/playvoice-logo';
 
 interface ServerRailProps {
   servers: ServerData[];
@@ -84,9 +85,9 @@ export function ServerRail({
         type="button"
         onClick={() => servers[0] && onSelectServer(servers[0].id)}
         title="PLAYVOICE 2.0"
-        className="h-11 w-11 rounded-xl bg-[#4F7CFF] text-white font-display font-bold text-base flex items-center justify-center hover:bg-[#628BFF] transition-colors shrink-0"
+        className="h-11 w-11 rounded-xl overflow-hidden shrink-0 hover:opacity-90 transition-opacity"
       >
-        ▶
+        <img src={playvoiceLogo} alt="PlayVoice" className="h-full w-full object-cover" />
       </button>
 
       <div className="h-px w-7 bg-white/[0.08] my-0.5" />
