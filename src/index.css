@@ -148,6 +148,11 @@
 }
 html { font-size: calc(16px * var(--pv-font-scale)); }
 body { background: var(--pv-bg); color: var(--pv-text); }
+/* Sem zoom: nada cortado nas laterais e campo não amplia a tela ao tocar
+   (fonte de input/textarea/select sempre >= 16px no celular). */
+html, body { max-width: 100%; overflow-x: hidden; }
+input:not([class*="text-2xl"]):not([class*="text-xl"]),
+textarea, select { font-size: 16px !important; }
 
 /* Superfícies antigas viram vidro sobre o papel de parede */
 [class*="bg-[#0B0D12]"], [class*="bg-[#0D0F15]"], [class*="bg-[#0F1219]"] {
