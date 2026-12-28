@@ -953,7 +953,7 @@ app.get('/api/health', (_req, res) => {
   res.json({
     ok: true,
     app: 'playvoice',
-    version: '2.4.0',
+    version: '2.4.1',
     storage: store.storageKind,
     // Só quando o banco externo falhou (mensagem sem segredo), para
     // diagnosticar a ligação do DATABASE_URL sem abrir os logs.
@@ -967,7 +967,10 @@ app.get('/api/health', (_req, res) => {
 // Chaves só no Render (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET), nunca no
 // GitHub nem no APK. Sem as chaves, o botão avisa que falta ligar a chave.
 const GOOGLE_STATE_COOKIE = 'rs_google_state';
-const googleStates = new Map<string, number>(); // sha256(state) -> expira em
+// sha256(state) -> { expira, destino } — destino validado no servidor:
+// 'app' volta pro RS Discord, 'admin' volta pro RS Discord Admin.
+type GoogleDest = 'app' | 'admin';
+const googleStates = new Map<string, { expiresAt: number; dest: GoogleDest }>();
 const GOOGLE_SETUP_TTL_MS = 15 * 60 * 1000;
 
 function googleConfig() {
@@ -990,16 +993,17 @@ function googleRedirectUri(req: express.Request): string {
   return `${proto}://${host}/api/auth/google/callback`;
 }
 
-function googleReturnPage(title: string, message: string, deepLink?: string): string {
+function googleReturnPage(title: string, message: string, deepLink?: string, dest: GoogleDest = 'app'): string {
+  const appName = dest === 'admin' ? 'RS Discord Admin' : 'RS Discord';
   const safe = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${safe(title)} — RS Discord</title>
+<title>${safe(title)} — ${appName}</title>
 <style>body{font-family:system-ui,sans-serif;background:#0B0D12;color:#E6E9F0;display:flex;min-height:100dvh;align-items:center;justify-content:center;margin:0;padding:24px;text-align:center}
 .card{max-width:380px}h1{font-size:24px}p{color:#8B95A7;line-height:1.5}
 a{display:inline-block;margin-top:16px;background:#fff;color:#000;font-weight:700;text-decoration:none;padding:14px 22px;border-radius:14px}</style></head>
 <body><div class="card"><h1>${safe(title)}</h1><p>${safe(message)}</p>
-${deepLink ? `<a href="${safe(deepLink)}">Abrir o RS Discord</a>
+${deepLink ? `<a href="${safe(deepLink)}">Abrir o ${appName}</a>
 <script>setTimeout(function(){location.href=${JSON.stringify(deepLink)}},350)</script>` : ''}
 </div></body></html>`;
 }
@@ -1023,21 +1027,25 @@ app.get('/api/auth/google/status', (_req, res) => {
 
 app.get('/api/auth/google/start', (req, res) => {
   const cfg = googleConfig();
+  // Destino do retorno: só 'app' (padrão) ou 'admin', validado aqui —
+  // qualquer outro valor cai no app principal.
+  const dest: GoogleDest = req.query['dest'] === 'admin' ? 'admin' : 'app';
   if (!cfg.configured) {
     res.status(503).send(googleReturnPage(
       'Login com Google quase pronto',
-      'Falta ligar a chave do Google no servidor. Volte ao RS Discord e entre com e-mail e senha por enquanto.',
+      'Falta ligar a chave do Google no servidor. Volte ao app e entre com e-mail e senha por enquanto.',
+      undefined, dest,
     ));
     return;
   }
   if (rateLimited(`google-start:${req.ip}`, 30, 10 * 60 * 1000)) {
-    res.status(429).send(googleReturnPage('Muitas tentativas', 'Aguarde alguns minutos e tente de novo.'));
+    res.status(429).send(googleReturnPage('Muitas tentativas', 'Aguarde alguns minutos e tente de novo.', undefined, dest));
     return;
   }
   const now = Date.now();
-  for (const [k, exp] of googleStates) if (exp <= now) googleStates.delete(k);
+  for (const [k, v] of googleStates) if (v.expiresAt <= now) googleStates.delete(k);
   const state = crypto.randomBytes(32).toString('hex');
-  googleStates.set(sha256Hex(state), now + 10 * 60 * 1000);
+  googleStates.set(sha256Hex(state), { expiresAt: now + 10 * 60 * 1000, dest });
   const secure = googleRedirectUri(req).startsWith('https://');
   res.cookie(GOOGLE_STATE_COOKIE, state, {
     httpOnly: true, secure, sameSite: 'lax', path: '/api/auth/google', maxAge: 10 * 60 * 1000,
@@ -1054,21 +1062,23 @@ app.get('/api/auth/google/start', (req, res) => {
 });
 
 app.get('/api/auth/google/callback', async (req, res) => {
+  let dest: GoogleDest = 'app';
   const fail = (status: number, message: string) =>
-    res.status(status).send(googleReturnPage('Não deu para entrar com o Google', message));
+    res.status(status).send(googleReturnPage('Não deu para entrar com o Google', message, undefined, dest));
   const cfg = googleConfig();
   if (!cfg.configured) return fail(503, 'Falta ligar a chave do Google no servidor.');
-  if (typeof req.query['error'] === 'string') {
-    return fail(400, 'Você cancelou a entrada com o Google. Volte ao RS Discord e tente de novo quando quiser.');
-  }
   const code = typeof req.query['code'] === 'string' ? req.query['code'] : '';
   const state = typeof req.query['state'] === 'string' ? req.query['state'] : '';
   const cookieState = typeof req.cookies?.[GOOGLE_STATE_COOKIE] === 'string' ? req.cookies[GOOGLE_STATE_COOKIE] : '';
-  const stateExpiry = state ? googleStates.get(sha256Hex(state)) : undefined;
+  const stateEntry = state ? googleStates.get(sha256Hex(state)) : undefined;
   if (state) googleStates.delete(sha256Hex(state)); // uso único
   res.clearCookie(GOOGLE_STATE_COOKIE, { path: '/api/auth/google' });
-  if (!code || !state || !stateExpiry || stateExpiry <= Date.now() || cookieState !== state) {
-    return fail(400, 'Esse link de entrada expirou ou não confere. Volte ao RS Discord e toque em Entrar com o Google de novo.');
+  if (stateEntry) dest = stateEntry.dest;
+  if (typeof req.query['error'] === 'string') {
+    return fail(400, 'Você cancelou a entrada com o Google. Volte ao app e tente de novo quando quiser.');
+  }
+  if (!code || !state || !stateEntry || stateEntry.expiresAt <= Date.now() || cookieState !== state) {
+    return fail(400, 'Esse link de entrada expirou ou não confere. Volte ao app e toque em Entrar com o Google de novo.');
   }
   try {
     const tokenResp = await fetch(cfg.tokenUrl, {
@@ -1104,6 +1114,14 @@ app.get('/api/auth/google/callback', async (req, res) => {
       const user = store.state.users.find((u) => u.id === account!.userId);
       if (!user) return fail(500, 'Conta não encontrada. Entre com e-mail e senha.');
       if (isBannedAccount(user.id)) return fail(403, bannedMessage(user));
+      // Admin é SÓ do criador: conta comum/ADM é recusada aqui no servidor
+      // (sem ticket), igual ao login por e-mail/senha. Sem criador ainda,
+      // a conta dele entra para reivindicar — e bloqueia pra sempre.
+      if (dest === 'admin' && store.state.ownerUserId && !isOwnerAccount(user.id)) {
+        return fail(403, isAdminAccount(user.id)
+          ? 'Você é ADM: suas opções de banir/desbanir ficam dentro do RS Discord, no perfil da pessoa. Este app Admin é só do criador.'
+          : 'Esse app Admin é só do criador do RS Discord. Sua conta não tem acesso aqui — entre pelo RS Discord.');
+      }
       // Vincula sem duplicar e sem apagar senha/código de recuperação.
       account.googleId = profile.sub;
       if (!user.avatarUrl && typeof profile.picture === 'string' && profile.picture.startsWith('https://')) {
@@ -1111,12 +1129,22 @@ app.get('/api/auth/google/callback', async (req, res) => {
       }
       account.lastLoginAt = now;
       const ticket = issueLoginTicket(user.id, account.id);
-      store.logActivity(user.id, 'login', 'Entrou no RS Discord com o Google');
+      store.logActivity(user.id, 'login', dest === 'admin'
+        ? 'Entrou no RS Discord Admin com o Google'
+        : 'Entrou no RS Discord com o Google');
       return res.send(googleReturnPage(
         `Bem-vindo, ${user.name}!`,
-        'Voltando para o RS Discord já logado…',
-        `rsdiscord://entrar?ticket=${ticket}`,
+        dest === 'admin' ? 'Voltando para o RS Discord Admin já logado…' : 'Voltando para o RS Discord já logado…',
+        dest === 'admin' ? `rsdiscordadmin://entrar?ticket=${ticket}` : `rsdiscord://entrar?ticket=${ticket}`,
+        dest,
       ));
+    }
+    // Conta nova pelo Admin só se ainda não houver criador: ele completa
+    // nome/@ no Admin, a conta nasce vinculada ao Google dele e ele
+    // reivindica o criador. Com criador já reivindicado, conta nova não
+    // nasce pelo Admin (cria pelo RS Discord).
+    if (dest === 'admin' && store.state.ownerUserId) {
+      return fail(403, 'Esse app Admin é só do criador do RS Discord. Crie sua conta ou entre pelo RS Discord.');
     }
     // Conta nova: completa nome/@ no app e recebe código de recuperação.
     const { token: setupToken, tokenHash } = createSessionToken();
@@ -1136,8 +1164,13 @@ app.get('/api/auth/google/callback', async (req, res) => {
     store.scheduleSave();
     return res.send(googleReturnPage(
       'Quase lá!',
-      'Voltando para o RS Discord para escolher seu nome e seu @…',
-      `rsdiscord://entrar?googleSetup=${setupToken}`,
+      dest === 'admin'
+        ? 'Voltando para o RS Discord Admin para escolher seu nome e seu @ de criador…'
+        : 'Voltando para o RS Discord para escolher seu nome e seu @…',
+      dest === 'admin'
+        ? `rsdiscordadmin://entrar?googleSetup=${setupToken}`
+        : `rsdiscord://entrar?googleSetup=${setupToken}`,
+      dest,
     ));
   } catch {
     return fail(502, 'Sem comunicação com o Google agora. Tente de novo em alguns instantes.');

@@ -22,6 +22,8 @@ const profiles = {
   'code-novo': { sub: 'g-novo', email: 'novo@gmail.com', email_verified: true, name: 'Novo Gamer', picture: 'https://example.com/foto.png' },
   'code-existente': { sub: 'g-existente', email: 'existente@gmail.com', email_verified: true, name: 'Existente', picture: 'https://example.com/e.png' },
   'code-sem-verificar': { sub: 'g-x', email: 'x@gmail.com', email_verified: false, name: 'X' },
+  'code-criador': { sub: 'g-criador', email: 'criador@gmail.com', email_verified: true, name: 'Matheus Theus', picture: 'https://example.com/c.png' },
+  'code-outro': { sub: 'g-outro', email: 'outro@gmail.com', email_verified: true, name: 'Outro' },
 };
 let lastCode = '';
 const mock = http.createServer((req, res) => {
@@ -69,8 +71,8 @@ async function api(path, { method = 'GET', token, body } = {}) {
 }
 
 // Inicia o fluxo e devolve {state, cookie} como o navegador faria
-async function startFlow() {
-  const res = await fetch(BASE + '/api/auth/google/start', { redirect: 'manual' });
+async function startFlow(dest) {
+  const res = await fetch(BASE + '/api/auth/google/start' + (dest ? '?dest=' + dest : ''), { redirect: 'manual' });
   const location = res.headers.get('location') || '';
   const state = new URL(location).searchParams.get('state');
   const cookie = (res.headers.get('set-cookie') || '').split(';')[0];
@@ -89,7 +91,7 @@ try {
     try { const r = await fetch(BASE + '/api/health'); if (r.ok) health = await r.json(); } catch {}
     if (!health) await sleep(500);
   }
-  check('health 2.4.0', health?.version === '2.4.0', JSON.stringify(health));
+  check('health 2.4.1', health?.version === '2.4.1', JSON.stringify(health));
   const status = await api('/api/auth/google/status');
   check('status configurado', status.data.configured === true);
 
@@ -134,6 +136,47 @@ try {
   check('senha antiga continua valendo', Boolean(loginSenha.data.challengeId));
   const recover = await api('/api/account/recover-password', { method: 'POST', body: { email: 'existente@gmail.com', recoveryCode: recoveryOriginal, newPassword: 'outrasenha1' } });
   check('código de recuperação original continua valendo', Boolean(recover.data.recoveryCode));
+
+  // ---- Admin com Google: conta nova sem criador -> completa e reivindica
+  const fa1 = await startFlow('admin');
+  const cba1 = await callback('code-criador', fa1.state, fa1.cookie);
+  const setupAdmin = (cba1.html.match(/googleSetup=([0-9a-f]+)/) || [])[1];
+  check('Admin sem criador: conta nova volta pro Admin completar', cba1.html.includes('rsdiscordadmin://entrar?googleSetup=') && Boolean(setupAdmin), cba1.html.slice(0, 200));
+  const completeAdmin = await api('/api/auth/google/complete', { method: 'POST', body: { token: setupAdmin, name: 'Matheus Theus', handle: 'matheustheus' } });
+  check('conta do criador criada pelo Google no Admin', Boolean(completeAdmin.data.token && completeAdmin.data.recoveryCode), JSON.stringify(completeAdmin.data).slice(0, 200));
+  const claim = await api('/api/owner/claim', { method: 'POST', token: completeAdmin.data.token, body: { name: 'Matheus Theus', handle: 'matheustheus' } });
+  check('reivindica criador vinculado ao Google', claim.data.claimed === true && claim.data.user?.isOwner === true, JSON.stringify(claim.data).slice(0, 200));
+
+  // Criador entra no Admin pelo Google -> ticket do Admin
+  const fa2 = await startFlow('admin');
+  const cba2 = await callback('code-criador', fa2.state, fa2.cookie);
+  const ticketAdmin = (cba2.html.match(/ticket=([0-9a-f]+)/) || [])[1];
+  check('criador volta pro Admin com ticket', cba2.html.includes('rsdiscordadmin://entrar?ticket=') && Boolean(ticketAdmin), cba2.html.slice(0, 200));
+  const viaTicketAdmin = await api('/api/account/login-ticket', { method: 'POST', body: { ticket: ticketAdmin } });
+  const adminStatus = await api('/api/admin/status', { token: viaTicketAdmin.data.token });
+  check('sessão do Admin é do criador (canAccessAdmin)', adminStatus.data.canAccessAdmin === true && adminStatus.data.isOwner === true, JSON.stringify(adminStatus.data).slice(0, 200));
+
+  // Conta comum recusada no Admin pelo Google (sem ticket)
+  const fa3 = await startFlow('admin');
+  const cba3 = await callback('code-existente', fa3.state, fa3.cookie);
+  check('conta comum recusada no Admin pelo Google', cba3.status === 403 && !cba3.html.includes('rsdiscordadmin://') && !cba3.html.includes('ticket='), cba3.html.slice(0, 200));
+
+  // ADM promovido também recusado no Admin pelo Google
+  const promote = await api('/api/owner/admin', { method: 'POST', token: viaTicketAdmin.data.token, body: { userId: regOk.data.user.id, isAdmin: true } });
+  check('criador promove ADM', promote.data.ok === true, JSON.stringify(promote.data).slice(0, 160));
+  const fa4 = await startFlow('admin');
+  const cba4 = await callback('code-existente', fa4.state, fa4.cookie);
+  check('ADM recusado no Admin pelo Google', cba4.status === 403 && cba4.html.includes('ADM') && !cba4.html.includes('ticket='), cba4.html.slice(0, 200));
+
+  // Conta nova pelo Admin com criador já reivindicado: recusada, não nasce
+  const fa5 = await startFlow('admin');
+  const cba5 = await callback('code-outro', fa5.state, fa5.cookie);
+  check('conta nova pelo Admin recusada com criador reivindicado', cba5.status === 403 && !cba5.html.includes('googleSetup='), cba5.html.slice(0, 200));
+
+  // Destino inválido cai no app principal
+  const fa6 = await startFlow('qualquercoisa');
+  const cba6 = await callback('code-novo', fa6.state, fa6.cookie);
+  check('destino inválido volta pro RS Discord', cba6.html.includes('rsdiscord://entrar?ticket=') && !cba6.html.includes('rsdiscordadmin://'), cba6.html.slice(0, 200));
 
   // E-mail não verificado recusado
   const f4 = await startFlow();

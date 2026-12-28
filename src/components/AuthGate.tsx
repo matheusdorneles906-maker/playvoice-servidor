@@ -332,16 +332,16 @@ export function AuthGate({ onAuthenticated, googleSetupToken }: AuthGateProps) {
 
       <div className="relative z-10 w-full max-w-[440px]">
         {/* Brand */}
-        <div className="flex flex-col items-center text-center mb-7 space-y-2">
-          <img src={playvoiceLogo} alt="Logo do RS Discord" className="h-24 w-24 rounded-[28px] pv-logo-glow" />
-          <h1 className="font-display font-extrabold text-[34px] leading-none text-white tracking-tight">RS <span className="pv-neon-text">DISCORD</span></h1>
-          <p className="text-sm text-[#8B95A7] max-w-xs">
+        <div className="flex flex-col items-center text-center mb-4 space-y-1.5">
+          <img src={playvoiceLogo} alt="Logo do RS Discord" className="h-16 w-16 rounded-[20px] pv-logo-glow" />
+          <h1 className="font-display font-extrabold text-[28px] leading-none text-white tracking-tight">RS <span className="pv-neon-text">DISCORD</span></h1>
+          <p className="text-[13px] text-[#8B95A7] max-w-xs">
             Seu squad em um só lugar: servidores, salas de voz e vídeo, amigos, chamadas e música.
           </p>
         </div>
 
         {/* Auth Card */}
-        <div className="rounded-[28px] pv-glass p-6 space-y-5 pv-rise">
+        <div className="rounded-[28px] pv-glass p-5 space-y-4 pv-rise">
           {codeToShow ? (
             <div className="space-y-4">
               <RecoveryCodeCard
@@ -483,6 +483,23 @@ export function AuthGate({ onAuthenticated, googleSetupToken }: AuthGateProps) {
                 </button>
               </div>
 
+              {/* Google logo abaixo das abas: visível sem rolar a tela,
+                  nas duas abas (antes ficava abaixo da dobra no celular). */}
+              <button
+                type="button"
+                onClick={handleGoogle}
+                disabled={submitting}
+                className="w-full py-3 rounded-xl bg-white hover:bg-zinc-200 disabled:opacity-50 text-black text-sm font-bold flex items-center justify-center gap-2.5"
+              >
+                <GoogleG />
+                <span>Entrar com o Google</span>
+              </button>
+              <div className="flex items-center gap-3" aria-hidden="true">
+                <span className="h-px flex-1 bg-white/10" />
+                <span className="text-[11px] text-[#6B7689]">ou com e-mail e senha</span>
+                <span className="h-px flex-1 bg-white/10" />
+              </div>
+
               <form onSubmit={handleRequestAccess} className="space-y-3.5">
                 {mode === 'register' && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -606,21 +623,6 @@ export function AuthGate({ onAuthenticated, googleSetupToken }: AuthGateProps) {
                   </button>
                 )}
               </form>
-
-              <div className="flex items-center gap-3" aria-hidden="true">
-                <span className="h-px flex-1 bg-white/10" />
-                <span className="text-[11px] text-[#6B7689]">ou</span>
-                <span className="h-px flex-1 bg-white/10" />
-              </div>
-              <button
-                type="button"
-                onClick={handleGoogle}
-                disabled={submitting}
-                className="w-full py-3 rounded-xl bg-white hover:bg-zinc-200 disabled:opacity-50 text-black text-sm font-bold flex items-center justify-center gap-2.5"
-              >
-                <GoogleG />
-                <span>Entrar com o Google</span>
-              </button>
 
               <p className="text-[11px] text-[#6B7689] text-center leading-relaxed">
                 O código de 4 dígitos chega na hora pela cartinha no canto direito. Sua conta e seus
