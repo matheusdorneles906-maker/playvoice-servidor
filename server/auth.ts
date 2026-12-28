@@ -7,6 +7,7 @@ export interface StoredAccount {
   email: string;
   passwordHash: string; // format: scrypt:<saltHex>:<hashHex>
   recoveryCodeHash?: string; // hash scrypt do código de recuperação (uso único)
+  googleId?: string; // sub do Google vinculado (login com Google)
   createdAt: number;
   lastLoginAt: number;
   preferences: AccountPreferences;

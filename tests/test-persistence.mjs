@@ -84,7 +84,7 @@ try {
     if (!health) await sleep(500);
   }
   check('servidor sobe mesmo com banco fora do ar', Boolean(health), JSON.stringify(health));
-  check('health 2.3.1 informa armazenamento json (reserva)', health?.version === '2.3.1' && health?.storage === 'json', JSON.stringify(health));
+  check('health 2.4.0 informa armazenamento json (reserva)', health?.version === '2.4.0' && health?.storage === 'json', JSON.stringify(health));
   check('health expõe storageError sem segredo', typeof health?.storageError === 'string' && health.storageError.length > 0 && !health.storageError.includes('postgres://'), JSON.stringify(health));
   check('estado inicial gravado no JSON de reserva', fs.existsSync(path.join(DATA, 'pulso-store.json')));
 } finally {

@@ -74,7 +74,7 @@ async function waitHealth() {
 let server = startServer();
 try {
   const health = await waitHealth();
-  check('servidor sobe na 2.3.0', health?.version === '2.3.0', JSON.stringify(health));
+  check('servidor sobe na 2.4.0', health?.version === '2.4.0', JSON.stringify(health));
 
   const saved = JSON.parse(fs.readFileSync(path.join(DATA, 'pulso-store.json'), 'utf8'));
   check('reset gravou o resetId', saved.appliedResetId === '2026-12-28-zero-4');
@@ -109,7 +109,7 @@ try {
   // Segundo boot: reset NÃO roda de novo
   server = startServer();
   const health2 = await waitHealth();
-  check('segundo boot sobe (2.3.0)', health2?.version === '2.3.0');
+  check('segundo boot sobe (2.4.0)', health2?.version === '2.4.0');
   const session = await api('/api/account/session', { token });
   check('conta nova continua logada após reinício (sem novo reset)', session.status === 200, JSON.stringify(session.data));
   const status2 = await api('/api/admin/status', { token });

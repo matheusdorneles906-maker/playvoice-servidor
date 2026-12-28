@@ -53,6 +53,19 @@ export interface PersistedState {
   // Tickets de entrada de uso único (botão "Entrar na minha conta" do
   // Admin abre o RS Discord já logado). Só o hash fica guardado.
   loginTickets: StoredLoginTicket[];
+  // Conta nova pelo Google aguardando completar nome/@ no app (uso único)
+  googleSetups: StoredGoogleSetup[];
+}
+
+export interface StoredGoogleSetup {
+  tokenHash: string;
+  googleId: string;
+  email: string;
+  name: string;
+  picture?: string;
+  createdAt: number;
+  expiresAt: number;
+  usedAt?: number;
 }
 
 export interface StoredLoginTicket {
@@ -429,6 +442,7 @@ function buildInitialState(): PersistedState {
     ownerUserId: null,
     moderationIncidents: [],
     loginTickets: [],
+    googleSetups: [],
     botsOptionalMigrated: true,
     demoProfilesRemoved: true,
     appliedResetId: RESET_ID,
@@ -682,6 +696,7 @@ class PulsoStore {
           if (!parsed.channelPasswords) parsed.channelPasswords = {};
           if (!Array.isArray(parsed.moderationIncidents)) parsed.moderationIncidents = [];
           if (!Array.isArray(parsed.loginTickets)) parsed.loginTickets = [];
+          if (!Array.isArray(parsed.googleSetups)) parsed.googleSetups = [];
           if (parsed.ownerUserId === undefined) parsed.ownerUserId = null;
           // Migração PERFIS DE EXEMPLO: fora perfis sem conta (demo/seed).
           // Contas reais (inclusive a do criador) ficam intactas.
@@ -732,6 +747,9 @@ class PulsoStore {
           const now = Date.now();
           parsed.sessions = parsed.sessions.filter((s) => s.expiresAt > now);
           parsed.loginTickets = (parsed.loginTickets || []).filter(
+            (t) => !t.usedAt && t.expiresAt > now,
+          );
+          parsed.googleSetups = (parsed.googleSetups || []).filter(
             (t) => !t.usedAt && t.expiresAt > now,
           );
           if (demoRemoved) this.persistNow(parsed);

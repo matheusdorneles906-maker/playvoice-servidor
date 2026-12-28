@@ -953,12 +953,288 @@ app.get('/api/health', (_req, res) => {
   res.json({
     ok: true,
     app: 'playvoice',
-    version: '2.3.1',
+    version: '2.4.0',
     storage: store.storageKind,
     // Só quando o banco externo falhou (mensagem sem segredo), para
     // diagnosticar a ligação do DATABASE_URL sem abrir os logs.
     ...(store.storageError ? { storageError: store.storageError } : {}),
     serverTime: Date.now(),
+  });
+});
+
+
+// ---------- Login com Google (OAuth 2.0, authorization code) ----------
+// Chaves só no Render (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET), nunca no
+// GitHub nem no APK. Sem as chaves, o botão avisa que falta ligar a chave.
+const GOOGLE_STATE_COOKIE = 'rs_google_state';
+const googleStates = new Map<string, number>(); // sha256(state) -> expira em
+const GOOGLE_SETUP_TTL_MS = 15 * 60 * 1000;
+
+function googleConfig() {
+  const clientId = (process.env['GOOGLE_CLIENT_ID'] || '').trim();
+  const clientSecret = (process.env['GOOGLE_CLIENT_SECRET'] || '').trim();
+  return {
+    clientId,
+    clientSecret,
+    configured: Boolean(clientId && clientSecret),
+    authorizeUrl: process.env['GOOGLE_AUTHORIZE_URL'] || 'https://accounts.google.com/o/oauth2/v2/auth',
+    tokenUrl: process.env['GOOGLE_TOKEN_URL'] || 'https://oauth2.googleapis.com/token',
+    userinfoUrl: process.env['GOOGLE_USERINFO_URL'] || 'https://openidconnect.googleapis.com/v1/userinfo',
+  };
+}
+
+function googleRedirectUri(req: express.Request): string {
+  if (process.env['GOOGLE_REDIRECT_URI']) return process.env['GOOGLE_REDIRECT_URI'];
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || 'playvoice-ths.onrender.com');
+  const proto = String(req.headers['x-forwarded-proto'] || (host.startsWith('127.0.0.1') || host.startsWith('localhost') ? 'http' : 'https'));
+  return `${proto}://${host}/api/auth/google/callback`;
+}
+
+function googleReturnPage(title: string, message: string, deepLink?: string): string {
+  const safe = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${safe(title)} — RS Discord</title>
+<style>body{font-family:system-ui,sans-serif;background:#0B0D12;color:#E6E9F0;display:flex;min-height:100dvh;align-items:center;justify-content:center;margin:0;padding:24px;text-align:center}
+.card{max-width:380px}h1{font-size:24px}p{color:#8B95A7;line-height:1.5}
+a{display:inline-block;margin-top:16px;background:#fff;color:#000;font-weight:700;text-decoration:none;padding:14px 22px;border-radius:14px}</style></head>
+<body><div class="card"><h1>${safe(title)}</h1><p>${safe(message)}</p>
+${deepLink ? `<a href="${safe(deepLink)}">Abrir o RS Discord</a>
+<script>setTimeout(function(){location.href=${JSON.stringify(deepLink)}},350)</script>` : ''}
+</div></body></html>`;
+}
+
+function issueLoginTicket(userId: string, accountId: string): string {
+  const now = Date.now();
+  const { token, tokenHash } = createSessionToken();
+  store.state.loginTickets = (store.state.loginTickets || []).filter(
+    (t) => !t.usedAt && t.expiresAt > now && t.userId !== userId,
+  );
+  store.state.loginTickets.push({
+    tokenHash, userId, accountId, createdAt: now, expiresAt: now + LOGIN_TICKET_TTL_MS,
+  });
+  store.scheduleSave();
+  return token;
+}
+
+app.get('/api/auth/google/status', (_req, res) => {
+  res.json({ configured: googleConfig().configured });
+});
+
+app.get('/api/auth/google/start', (req, res) => {
+  const cfg = googleConfig();
+  if (!cfg.configured) {
+    res.status(503).send(googleReturnPage(
+      'Login com Google quase pronto',
+      'Falta ligar a chave do Google no servidor. Volte ao RS Discord e entre com e-mail e senha por enquanto.',
+    ));
+    return;
+  }
+  if (rateLimited(`google-start:${req.ip}`, 30, 10 * 60 * 1000)) {
+    res.status(429).send(googleReturnPage('Muitas tentativas', 'Aguarde alguns minutos e tente de novo.'));
+    return;
+  }
+  const now = Date.now();
+  for (const [k, exp] of googleStates) if (exp <= now) googleStates.delete(k);
+  const state = crypto.randomBytes(32).toString('hex');
+  googleStates.set(sha256Hex(state), now + 10 * 60 * 1000);
+  const secure = googleRedirectUri(req).startsWith('https://');
+  res.cookie(GOOGLE_STATE_COOKIE, state, {
+    httpOnly: true, secure, sameSite: 'lax', path: '/api/auth/google', maxAge: 10 * 60 * 1000,
+  });
+  const params = new URLSearchParams({
+    client_id: cfg.clientId,
+    redirect_uri: googleRedirectUri(req),
+    response_type: 'code',
+    scope: 'openid email profile',
+    state,
+    prompt: 'select_account',
+  });
+  res.redirect(`${cfg.authorizeUrl}?${params.toString()}`);
+});
+
+app.get('/api/auth/google/callback', async (req, res) => {
+  const fail = (status: number, message: string) =>
+    res.status(status).send(googleReturnPage('Não deu para entrar com o Google', message));
+  const cfg = googleConfig();
+  if (!cfg.configured) return fail(503, 'Falta ligar a chave do Google no servidor.');
+  if (typeof req.query['error'] === 'string') {
+    return fail(400, 'Você cancelou a entrada com o Google. Volte ao RS Discord e tente de novo quando quiser.');
+  }
+  const code = typeof req.query['code'] === 'string' ? req.query['code'] : '';
+  const state = typeof req.query['state'] === 'string' ? req.query['state'] : '';
+  const cookieState = typeof req.cookies?.[GOOGLE_STATE_COOKIE] === 'string' ? req.cookies[GOOGLE_STATE_COOKIE] : '';
+  const stateExpiry = state ? googleStates.get(sha256Hex(state)) : undefined;
+  if (state) googleStates.delete(sha256Hex(state)); // uso único
+  res.clearCookie(GOOGLE_STATE_COOKIE, { path: '/api/auth/google' });
+  if (!code || !state || !stateExpiry || stateExpiry <= Date.now() || cookieState !== state) {
+    return fail(400, 'Esse link de entrada expirou ou não confere. Volte ao RS Discord e toque em Entrar com o Google de novo.');
+  }
+  try {
+    const tokenResp = await fetch(cfg.tokenUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        code,
+        client_id: cfg.clientId,
+        client_secret: cfg.clientSecret,
+        redirect_uri: googleRedirectUri(req),
+        grant_type: 'authorization_code',
+      }),
+    });
+    const tokenData = (await tokenResp.json().catch(() => ({}))) as { access_token?: string };
+    if (!tokenResp.ok || !tokenData.access_token) {
+      return fail(502, 'O Google não confirmou a entrada. Tente de novo em alguns instantes.');
+    }
+    const profileResp = await fetch(cfg.userinfoUrl, {
+      headers: { Authorization: `Bearer ${tokenData.access_token}` },
+    });
+    const profile = (await profileResp.json().catch(() => ({}))) as {
+      sub?: string; email?: string; email_verified?: boolean | string; name?: string; picture?: string;
+    };
+    const email = normalizeEmail(profile.email);
+    const verified = profile.email_verified === true || profile.email_verified === 'true';
+    if (!profileResp.ok || !profile.sub || !isValidEmail(email) || !verified) {
+      return fail(403, 'Sua conta Google precisa ter um e-mail verificado para entrar no RS Discord.');
+    }
+    const now = Date.now();
+    let account =
+      store.state.accounts.find((a) => a.googleId === profile.sub) || store.findAccountByEmail(email);
+    if (account) {
+      const user = store.state.users.find((u) => u.id === account!.userId);
+      if (!user) return fail(500, 'Conta não encontrada. Entre com e-mail e senha.');
+      if (isBannedAccount(user.id)) return fail(403, bannedMessage(user));
+      // Vincula sem duplicar e sem apagar senha/código de recuperação.
+      account.googleId = profile.sub;
+      if (!user.avatarUrl && typeof profile.picture === 'string' && profile.picture.startsWith('https://')) {
+        user.avatarUrl = profile.picture.slice(0, 500);
+      }
+      account.lastLoginAt = now;
+      const ticket = issueLoginTicket(user.id, account.id);
+      store.logActivity(user.id, 'login', 'Entrou no RS Discord com o Google');
+      return res.send(googleReturnPage(
+        `Bem-vindo, ${user.name}!`,
+        'Voltando para o RS Discord já logado…',
+        `rsdiscord://entrar?ticket=${ticket}`,
+      ));
+    }
+    // Conta nova: completa nome/@ no app e recebe código de recuperação.
+    const { token: setupToken, tokenHash } = createSessionToken();
+    store.state.googleSetups = (store.state.googleSetups || []).filter(
+      (t) => !t.usedAt && t.expiresAt > now && t.email !== email,
+    );
+    store.state.googleSetups.push({
+      tokenHash,
+      googleId: profile.sub,
+      email,
+      name: cleanText(profile.name, 32),
+      picture: typeof profile.picture === 'string' && profile.picture.startsWith('https://')
+        ? profile.picture.slice(0, 500) : undefined,
+      createdAt: now,
+      expiresAt: now + GOOGLE_SETUP_TTL_MS,
+    });
+    store.scheduleSave();
+    return res.send(googleReturnPage(
+      'Quase lá!',
+      'Voltando para o RS Discord para escolher seu nome e seu @…',
+      `rsdiscord://entrar?googleSetup=${setupToken}`,
+    ));
+  } catch {
+    return fail(502, 'Sem comunicação com o Google agora. Tente de novo em alguns instantes.');
+  }
+});
+
+function findGoogleSetup(token: string) {
+  if (!token) return undefined;
+  const entry = (store.state.googleSetups || []).find((t) => t.tokenHash === sha256Hex(token));
+  if (!entry || entry.usedAt || entry.expiresAt <= Date.now()) return undefined;
+  return entry;
+}
+
+app.get('/api/auth/google/setup', (req, res) => {
+  const entry = findGoogleSetup(typeof req.query['token'] === 'string' ? req.query['token'] : '');
+  if (!entry) {
+    res.status(401).json({ error: 'Esse link do Google expirou. Toque em Entrar com o Google de novo.' });
+    return;
+  }
+  const suggestedHandle = entry.name.toLowerCase().normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '').slice(0, 20);
+  res.json({ email: entry.email, name: entry.name, picture: entry.picture, suggestedHandle });
+});
+
+app.post('/api/auth/google/complete', (req, res) => {
+  if (rateLimited(`google-complete:${req.ip}`, 20, 10 * 60 * 1000)) {
+    res.status(429).json({ error: 'Muitas tentativas. Aguarde alguns minutos.' });
+    return;
+  }
+  const entry = findGoogleSetup(typeof req.body?.token === 'string' ? req.body.token : '');
+  if (!entry) {
+    res.status(401).json({ error: 'Esse link do Google expirou. Toque em Entrar com o Google de novo.' });
+    return;
+  }
+  const name = cleanText(req.body?.name, 32);
+  const rawHandle = cleanText(req.body?.handle, 24).toLowerCase().replace(/[^a-z0-9_.-]/g, '');
+  if (!name || name.length < 2) {
+    res.status(400).json({ error: 'Informe um nome de exibição com pelo menos 2 caracteres.' });
+    return;
+  }
+  const handle = rawHandle || name.toLowerCase().normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '').slice(0, 20) || 'jogador';
+  if (store.findAccountByEmail(entry.email) || store.state.accounts.some((a) => a.googleId === entry.googleId)) {
+    res.status(409).json({ error: 'Esse e-mail já possui conta. Toque em Entrar com o Google de novo para entrar nela.' });
+    return;
+  }
+  const clash = findNameClash(name, handle);
+  if (clash) {
+    res.status(409).json({
+      error: clash.field === 'name'
+        ? `O nome "${name}" já está em uso. Nomes são únicos no RS Discord — escolha outro.`
+        : 'O @usuário já está em uso. Escolha outro @.',
+    });
+    return;
+  }
+  if (looksLikeImpersonation(name, handle)) {
+    res.status(403).json({ error: 'Esse nome imita o criador ou a equipe do RS Discord. Escolha um nome só seu.' });
+    return;
+  }
+  const now = Date.now();
+  entry.usedAt = now;
+  const userId = makeId('usr');
+  const user: UserProfile = {
+    id: userId, name, handle, avatarColor: '#3F3F46',
+    ...(entry.picture ? { avatarUrl: entry.picture } : {}),
+    status: 'online', activity: 'Novo no RS Discord', bio: '',
+    createdAt: now, verified: false, isOwner: false,
+  };
+  store.state.users.push(user);
+  const primary = store.state.servers[0];
+  if (primary && !primary.memberRoleIds[userId] && primary.ownerId !== userId) {
+    const memberRole = primary.roles.find((r) => r.name === 'Membro') || primary.roles[primary.roles.length - 1];
+    primary.memberRoleIds[userId] = memberRole ? [memberRole.id] : [];
+    broadcastServerUpdated(primary);
+  }
+  const recovery = generateRecoveryCode();
+  const account = {
+    id: makeId('acc'), userId, email: entry.email,
+    // Sem senha conhecida: hash de um segredo aleatório (entra pelo Google
+    // ou troca a senha com o código de recuperação).
+    passwordHash: hashPassword(crypto.randomBytes(32).toString('hex')),
+    recoveryCodeHash: recovery.codeHash,
+    googleId: entry.googleId,
+    createdAt: now, lastLoginAt: now,
+    preferences: { lastServerId: primary?.id, lastChannelId: primary?.channels[0]?.id, soundEnabled: true },
+  };
+  store.state.accounts.push(account);
+  broadcast('user:updated', sanitizeUser(user));
+  const { token, tokenHash } = createSessionToken();
+  store.state.sessions.push({
+    tokenHash, userId, accountId: account.id, createdAt: now, expiresAt: now + SESSION_TTL_MS,
+  });
+  store.scheduleSave();
+  store.logActivity(userId, 'account', 'Conta criada no RS Discord com o Google');
+  res.json({
+    token, user, email: account.email, preferences: account.preferences,
+    recoveryCode: recovery.code,
   });
 });
 

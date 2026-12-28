@@ -102,6 +102,9 @@ export default function App() {
   const [sessionToken, setSessionToken] = useState<string | null>(null);
   const [sessionEmail, setSessionEmail] = useState<string | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [googleSetupToken, setGoogleSetupToken] = useState<string | null>(() => {
+    try { return localStorage.getItem('rs_google_setup'); } catch { return null; }
+  });
   const [savedPrefs, setSavedPrefs] = useState<AccountPreferences>({});
 
   // App state
@@ -350,6 +353,17 @@ export default function App() {
     [addToast],
   );
 
+  // Conta nova pelo Google: o navegador volta pelo link
+  // rsdiscord://entrar?googleSetup=... para completar nome/@ no app.
+  useEffect(() => {
+    (window as any).__rsGoogleSetup = (token: string) => {
+      if (!token) return;
+      try { localStorage.setItem('rs_google_setup', token); } catch {}
+      setGoogleSetupToken(token);
+    };
+    return () => { delete (window as any).__rsGoogleSetup; };
+  }, []);
+
   // App já aberto e o Admin aperta o botão: o Android chama esta função.
   useEffect(() => {
     (window as any).__rsLoginTicket = (ticket: string) => {
@@ -366,7 +380,14 @@ export default function App() {
     (async () => {
       // Veio do Admin pelo link rsdiscord://entrar?ticket=... (o Android
       // coloca o ticket no hash da página ao abrir o app).
-      const hashTicket = new URLSearchParams(window.location.hash.replace(/^#/, '')).get('ticket');
+      const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+      const hashGoogleSetup = hashParams.get('googleSetup');
+      if (hashGoogleSetup) {
+        try { localStorage.setItem('rs_google_setup', hashGoogleSetup); } catch {}
+        setGoogleSetupToken(hashGoogleSetup);
+        history.replaceState(null, '', window.location.pathname + window.location.search);
+      }
+      const hashTicket = hashParams.get('ticket');
       if (hashTicket) {
         history.replaceState(null, '', window.location.pathname + window.location.search);
         const ok = await consumeLoginTicket(hashTicket);
@@ -443,6 +464,8 @@ export default function App() {
   const handleAuthenticated = useCallback(
     (session: AuthSessionResponse) => {
       localStorage.setItem(SESSION_TOKEN_KEY, session.token);
+      try { localStorage.removeItem('rs_google_setup'); } catch {}
+      setGoogleSetupToken(null);
       setSessionToken(session.token);
       setSessionEmail(session.email);
       setCurrentUserId(session.user.id);
@@ -1058,7 +1081,7 @@ export default function App() {
 
   // Login / Register screen with 4-digit postal mail card
   if (!sessionToken) {
-    return <AuthGate onAuthenticated={handleAuthenticated} />;
+    return <AuthGate onAuthenticated={handleAuthenticated} googleSetupToken={googleSetupToken} />;
   }
 
   if (loading || !currentUser || !activeServer || !activeChannel) {

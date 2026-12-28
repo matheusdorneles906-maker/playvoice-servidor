@@ -9,6 +9,18 @@ import playvoiceLogo from '../assets/playvoice-logo';
 
 interface AuthGateProps {
   onAuthenticated: (session: AuthSessionResponse) => void;
+  googleSetupToken?: string | null;
+}
+
+function GoogleG() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+      <path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"/>
+      <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.9 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/>
+      <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/>
+      <path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/>
+    </svg>
+  );
 }
 
 interface ActiveChallenge {
@@ -21,8 +33,8 @@ interface ActiveChallenge {
 
 const AVATAR_COLORS = ['#3F3F46', '#52525B', '#71717A', '#27272A', '#18181B', '#A1A1AA'];
 
-export function AuthGate({ onAuthenticated }: AuthGateProps) {
-  const [mode, setMode] = useState<'login' | 'register' | 'recover'>('register');
+export function AuthGate({ onAuthenticated, googleSetupToken }: AuthGateProps) {
+  const [mode, setMode] = useState<'login' | 'register' | 'recover' | 'google'>('register');
   const [name, setName] = useState('');
   const [handle, setHandle] = useState('');
   const [email, setEmail] = useState(() => { try { return localStorage.getItem('pv_last_email') || ''; } catch { return ''; } });
@@ -40,6 +52,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
   const [codeToShow, setCodeToShow] = useState<string | null>(null);
   const [pendingSession, setPendingSession] = useState<AuthSessionResponse | null>(null);
 
+  const [googleEmail, setGoogleEmail] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -52,6 +65,88 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
     }, 1000);
     return () => window.clearInterval(t);
   }, [resendCooldown]);
+
+  // Conta nova pelo Google: buscar nome/e-mail sugeridos e completar o @.
+  useEffect(() => {
+    if (!googleSetupToken) return;
+    let active = true;
+    (async () => {
+      try {
+        const res = await fetch(apiUrl(`/api/auth/google/setup?token=${encodeURIComponent(googleSetupToken)}`));
+        const data = (await res.json().catch(() => ({}))) as {
+          email?: string; name?: string; suggestedHandle?: string; error?: string;
+        };
+        if (!active) return;
+        if (!res.ok) {
+          try { localStorage.removeItem('rs_google_setup'); } catch {}
+          setError(data.error || 'Esse link do Google expirou. Toque em Entrar com o Google de novo.');
+          setMode('login');
+          return;
+        }
+        setGoogleEmail(data.email || '');
+        if (data.name) setName(data.name);
+        if (data.suggestedHandle) setHandle(data.suggestedHandle);
+        setError(null);
+        setMode('google');
+      } catch {
+        if (active) setError('Sem comunicação com o servidor. Verifique sua internet.');
+      }
+    })();
+    return () => { active = false; };
+  }, [googleSetupToken]);
+
+  const handleGoogle = async () => {
+    setError(null);
+    setSubmitting(true);
+    try {
+      const res = await fetch(apiUrl('/api/auth/google/status'));
+      const data = (await res.json().catch(() => ({}))) as { configured?: boolean };
+      if (!data.configured) {
+        setError('Login com Google quase pronto: falta ligar a chave do Google.');
+        return;
+      }
+      // Abre o navegador do sistema para escolher a conta Google;
+      // depois ele volta sozinho para o app já logado.
+      window.location.href = apiUrl('/api/auth/google/start');
+    } catch {
+      setError('Sem comunicação com o servidor. Verifique sua internet.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleGoogleComplete = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!googleSetupToken) return;
+    setError(null);
+    setSubmitting(true);
+    try {
+      const res = await fetch(apiUrl('/api/auth/google/complete'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: googleSetupToken, name: name.trim(), handle: handle.trim() }),
+      });
+      const data = (await res.json().catch(() => ({}))) as Partial<AuthSessionResponse> & { error?: string };
+      if (!res.ok || !data.token || !data.user) {
+        setError(data.error || 'Não foi possível criar sua conta com o Google.');
+        return;
+      }
+      const session: AuthSessionResponse = {
+        token: data.token, user: data.user,
+        email: data.email || googleEmail, preferences: data.preferences || {},
+      };
+      if (data.recoveryCode) {
+        setPendingSession(session);
+        setCodeToShow(data.recoveryCode);
+        return;
+      }
+      onAuthenticated(session);
+    } catch {
+      setError('Sem comunicação com o servidor. Verifique sua internet.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   const handleRequestAccess = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -324,6 +419,37 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                 </p>
               </form>
             </div>
+          ) : mode === 'google' && !challenge ? (
+            <div className="space-y-4">
+              <div>
+                <h2 className="font-display font-semibold text-white text-lg">Quase lá! 🎉</h2>
+                <p className="text-sm text-[#8B95A7] leading-relaxed mt-1">
+                  Você entrou com o Google{googleEmail ? <> (<strong className="text-[#E6E9F0]">{googleEmail}</strong>)</> : ''}.
+                  Escolha seu nome e seu @ para terminar de criar a conta.
+                </p>
+              </div>
+              <form onSubmit={handleGoogleComplete} className="space-y-3.5">
+                <label className="block space-y-1.5">
+                  <span className="text-xs text-[#94A3B8]">Nome de exibição</span>
+                  <input type="text" value={name} onChange={(e) => setName(e.target.value)}
+                    placeholder="Seu nome" required autoFocus
+                    className="w-full bg-[#11141B] border border-white/[0.09] rounded-xl px-3 py-2.5 text-sm text-white placeholder-[#5D6679] focus:outline-none focus:border-[#71717A]" />
+                </label>
+                <label className="block space-y-1.5">
+                  <span className="text-xs text-[#94A3B8]">@usuário</span>
+                  <input type="text" value={handle} onChange={(e) => setHandle(e.target.value)}
+                    placeholder="ex.: matheus" required
+                    className="w-full bg-[#11141B] border border-white/[0.09] rounded-xl px-3 py-2.5 text-sm text-white placeholder-[#5D6679] focus:outline-none focus:border-[#71717A]" />
+                </label>
+                {error && (
+                  <p role="alert" className="text-xs text-rose-300 bg-rose-500/10 border border-rose-500/25 rounded-lg px-3 py-2">{error}</p>
+                )}
+                <button type="submit" disabled={submitting}
+                  className="w-full py-3 rounded-xl bg-white hover:bg-zinc-200 disabled:opacity-50 text-black text-sm font-bold">
+                  {submitting ? 'Criando sua conta…' : 'Criar minha conta e entrar'}
+                </button>
+              </form>
+            </div>
           ) : !challenge ? (
             <>
               <div className="flex bg-[#11141B] p-1 rounded-xl">
@@ -480,6 +606,21 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                   </button>
                 )}
               </form>
+
+              <div className="flex items-center gap-3" aria-hidden="true">
+                <span className="h-px flex-1 bg-white/10" />
+                <span className="text-[11px] text-[#6B7689]">ou</span>
+                <span className="h-px flex-1 bg-white/10" />
+              </div>
+              <button
+                type="button"
+                onClick={handleGoogle}
+                disabled={submitting}
+                className="w-full py-3 rounded-xl bg-white hover:bg-zinc-200 disabled:opacity-50 text-black text-sm font-bold flex items-center justify-center gap-2.5"
+              >
+                <GoogleG />
+                <span>Entrar com o Google</span>
+              </button>
 
               <p className="text-[11px] text-[#6B7689] text-center leading-relaxed">
                 O código de 4 dígitos chega na hora pela cartinha no canto direito. Sua conta e seus

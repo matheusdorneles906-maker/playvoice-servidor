@@ -49,7 +49,7 @@ async function waitHealth() {
 let server = startServer();
 try {
   const health = await waitHealth();
-  check('servidor 2.3.0 no ar', health?.version === '2.3.0', JSON.stringify(health));
+  check('servidor 2.4.0 no ar', health?.version === '2.4.0', JSON.stringify(health));
 
   const dono = await register('Matheus', 'theus', 'dono@teste.com');
   check('conta criada com código de recuperação', Boolean(dono.data.token && dono.data.recoveryCode));

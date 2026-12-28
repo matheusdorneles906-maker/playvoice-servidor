@@ -103,7 +103,7 @@ public class MainActivity extends Activity {
         settings.setSupportZoom(false);
         settings.setBuiltInZoomControls(false);
         settings.setCacheMode(WebSettings.LOAD_DEFAULT);
-        settings.setUserAgentString(settings.getUserAgentString() + " RSDiscord-Android/2.3.0");
+        settings.setUserAgentString(settings.getUserAgentString() + " RSDiscord-Android/2.4.0");
 
         webView.addJavascriptInterface(new NativeBridge(), "PlayVoiceNative");
 
@@ -219,9 +219,13 @@ public class MainActivity extends Activity {
         });
 
         String ticket = loginTicketFromIntent(getIntent());
+        String googleSetup = googleSetupFromIntent(getIntent());
         if (ticket != null) {
-            // Veio do botão do Admin: o app web troca o ticket pela sessão.
+            // Veio do botão do Admin/Google: o app web troca o ticket pela sessão.
             webView.loadUrl(APP_ORIGIN + "/index.html#ticket=" + ticket);
+        } else if (googleSetup != null) {
+            // Conta nova pelo Google: completar nome/@ dentro do app.
+            webView.loadUrl(APP_ORIGIN + "/index.html#googleSetup=" + googleSetup);
         } else if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState);
         } else {
@@ -234,11 +238,25 @@ public class MainActivity extends Activity {
         super.onNewIntent(intent);
         setIntent(intent);
         String ticket = loginTicketFromIntent(intent);
+        String googleSetup = googleSetupFromIntent(intent);
         if (ticket != null && webView != null) {
             // App já aberto: entra direto na conta sem recarregar tudo.
             webView.evaluateJavascript(
                     "window.__rsLoginTicket && window.__rsLoginTicket('" + ticket + "')", null);
+        } else if (googleSetup != null && webView != null) {
+            webView.evaluateJavascript(
+                    "window.__rsGoogleSetup && window.__rsGoogleSetup('" + googleSetup + "')", null);
         }
+    }
+
+    // Conta nova pelo Google (rsdiscord://entrar?googleSetup=...).
+    private String googleSetupFromIntent(Intent intent) {
+        if (intent == null || intent.getData() == null) return null;
+        Uri data = intent.getData();
+        if (!"rsdiscord".equals(data.getScheme()) || !"entrar".equals(data.getHost())) return null;
+        String token = data.getQueryParameter("googleSetup");
+        if (token == null || !token.matches("[0-9a-fA-F]{32,128}")) return null;
+        return token;
     }
 
     // Ticket de entrada do Admin (rsdiscord://entrar?ticket=...).

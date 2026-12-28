@@ -89,7 +89,7 @@ try {
     await sleep(500);
   }
   const health = (await api('/api/health')).data;
-  check('health 2.3.0', health.version === '2.3.0', JSON.stringify(health));
+  check('health 2.4.0', health.version === '2.4.0', JSON.stringify(health));
 
   // Contas: criador, ADM futuro, comum, outro comum
   const dono = await register('Matheus', 'theus', 'theus@teste.com');

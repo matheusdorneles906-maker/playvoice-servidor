@@ -44,7 +44,7 @@ try {
     try { const r = await fetch(BASE + '/api/health'); if (r.ok) health = await r.json(); } catch {}
     if (!health) await sleep(500);
   }
-  check('health 2.3.0', health?.version === '2.3.0', JSON.stringify(health));
+  check('health 2.4.0', health?.version === '2.4.0', JSON.stringify(health));
 
   // Usuária comum (não criadora) também recebe código ao criar conta
   const ana = await register('Ana Clara', 'aninha', 'ana@teste.com');
