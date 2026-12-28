@@ -44,12 +44,12 @@ try {
     try { const r = await fetch(BASE + '/api/health'); if (r.ok) health = await r.json(); } catch {}
     if (!health) await sleep(500);
   }
-  check('health 2.0.8', health?.version === '2.0.8', JSON.stringify(health));
+  check('health 2.0.9', health?.version === '2.0.9', JSON.stringify(health));
 
   // Usuária comum (não criadora) também recebe código ao criar conta
   const ana = await register('Ana Clara', 'aninha', 'ana@teste.com');
   check('conta comum criada', ana.status === 200 && Boolean(ana.data.token));
-  check('conta comum recebe código de recuperação', /^[A-Z2-9]{4}(-[A-Z2-9]{4}){3}$/.test(ana.data.recoveryCode || ''), ana.data.recoveryCode);
+  check('conta comum recebe código de recuperação', /^[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(ana.data.recoveryCode || ''), ana.data.recoveryCode);
   const code1 = ana.data.recoveryCode;
   const anaToken = ana.data.token;
 

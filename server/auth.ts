@@ -184,12 +184,12 @@ export function normalizeRecoveryCode(code: unknown): string {
 }
 export function generateRecoveryCode(): { code: string; codeHash: string } {
   let raw = '';
-  for (let i = 0; i < 16; i++) raw += RECOVERY_ALPHABET[crypto.randomInt(0, RECOVERY_ALPHABET.length)];
+  for (let i = 0; i < 8; i++) raw += RECOVERY_ALPHABET[crypto.randomInt(0, RECOVERY_ALPHABET.length)];
   const code = raw.replace(/(.{4})(?=.)/g, '$1-');
   return { code, codeHash: hashPassword(raw) };
 }
 export function verifyRecoveryCode(code: unknown, storedHash: string | undefined): boolean {
   const normalized = normalizeRecoveryCode(code);
-  if (!storedHash || normalized.length !== 16) return false;
+  if (!storedHash || ![8, 16].includes(normalized.length)) return false;
   return verifyPassword(normalized, storedHash);
 }

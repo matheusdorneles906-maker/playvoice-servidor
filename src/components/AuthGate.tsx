@@ -25,7 +25,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
   const [mode, setMode] = useState<'login' | 'register' | 'recover'>('register');
   const [name, setName] = useState('');
   const [handle, setHandle] = useState('');
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(() => { try { return localStorage.getItem('pv_last_email') || ''; } catch { return ''; } });
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [avatarColor, setAvatarColor] = useState(AVATAR_COLORS[0]);
@@ -75,6 +75,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
         return;
       }
 
+      try { localStorage.setItem('pv_last_email', email.trim()); } catch {}
       setChallenge({
         challengeId: data.challengeId,
         email: data.email || email.trim(),
@@ -153,6 +154,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
         setError(data.error || 'Não foi possível recuperar a senha.');
         return;
       }
+      try { localStorage.setItem('pv_last_email', email.trim()); } catch {}
       setPassword('');
       setNewPassword('');
       setRecoveryInput('');
@@ -275,28 +277,27 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                 <ArrowLeft className="h-3.5 w-3.5" /> Voltar para entrar
               </button>
               <div>
-                <h2 className="font-display font-semibold text-white text-base">Esqueci minha senha</h2>
-                <p className="text-xs text-[#8B95A7] leading-relaxed mt-1">
-                  Não tem e-mail de recuperação no PlayVoice: a recuperação é pelo{' '}
-                  <strong className="text-[#E6E9F0]">código que você guardou</strong> quando criou a
-                  conta. Digite seu e-mail, o código e a nova senha.
+                <h2 className="font-display font-semibold text-white text-lg">Esqueci minha senha</h2>
+                <p className="text-sm text-[#8B95A7] leading-relaxed mt-1">
+                  É rapidinho, em 3 passos: seu e-mail, o{' '}
+                  <strong className="text-[#E6E9F0]">código que você guardou</strong> e uma senha nova.
                 </p>
               </div>
               <form onSubmit={handleRecover} className="space-y-3.5">
                 <label className="block space-y-1.5">
-                  <span className="text-xs text-[#94A3B8]">E-mail da conta</span>
+                  <span className="text-sm font-semibold text-[#C9CFDB]">1️⃣ Seu e-mail</span>
                   <input type="email" value={email} onChange={(e) => setEmail(e.target.value)}
                     placeholder="voce@exemplo.com" required autoFocus
                     className="w-full bg-[#11141B] border border-white/[0.09] rounded-xl px-3 py-2.5 text-sm text-white placeholder-[#5D6679] focus:outline-none focus:border-[#4F7CFF]" />
                 </label>
                 <label className="block space-y-1.5">
-                  <span className="text-xs text-[#94A3B8]">Código de recuperação guardado</span>
-                  <input type="text" value={recoveryInput} onChange={(e) => setRecoveryInput(e.target.value)}
-                    placeholder="XXXX-XXXX-XXXX-XXXX" required autoComplete="off"
-                    className="w-full bg-[#11141B] border border-white/[0.09] rounded-xl px-3 py-2.5 text-sm font-mono tracking-wider text-white placeholder-[#5D6679] focus:outline-none focus:border-[#4F7CFF]" />
+                  <span className="text-sm font-semibold text-[#C9CFDB]">2️⃣ Código que você guardou</span>
+                  <input type="text" value={recoveryInput} onChange={(e) => { const raw = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 16); setRecoveryInput(raw.replace(/(.{4})(?=.)/g, '$1-')); }}
+                    placeholder="XXXX-XXXX" required autoComplete="off"
+                    className="w-full bg-[#11141B] border border-white/[0.09] rounded-xl px-4 py-4 text-xl font-mono font-bold tracking-[0.15em] text-center uppercase text-white placeholder-[#5D6679] focus:outline-none focus:border-[#4F7CFF]" />
                 </label>
                 <label className="block space-y-1.5">
-                  <span className="text-xs text-[#94A3B8]">Nova senha</span>
+                  <span className="text-sm font-semibold text-[#C9CFDB]">3️⃣ Nova senha</span>
                   <div className="relative">
                     <input type={showNewPassword ? 'text' : 'password'} value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
@@ -314,13 +315,12 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                   <p role="alert" className="text-xs text-rose-300 bg-rose-500/10 border border-rose-500/25 rounded-lg px-3 py-2">{error}</p>
                 )}
                 <button type="submit" disabled={submitting}
-                  className="w-full py-2.5 rounded-xl bg-[#4F7CFF] hover:bg-[#628BFF] disabled:opacity-50 text-white text-sm font-semibold">
-                  {submitting ? 'Recuperando…' : 'Trocar minha senha'}
+                  className="w-full py-4 rounded-xl bg-[#4F7CFF] hover:bg-[#628BFF] disabled:opacity-50 text-white text-base font-bold">
+                  {submitting ? 'Recuperando…' : '✅ Trocar minha senha'}
                 </button>
-                <p className="text-[11px] text-[#6B7689] leading-relaxed">
-                  O código vale uma vez só: ao trocar, você recebe um código novo pra guardar e as
-                  sessões antigas são encerradas. Perdeu o código e não está logado em nenhum
-                  aparelho? Aí não tem como recuperar — por isso guarda bem o código.
+                <p className="text-xs text-[#6B7689] leading-relaxed">
+                  Pode colar o código do jeito que ele estiver: com traço, sem traço, com espaço ou
+                  minúscula. Ao trocar, você recebe um código novo pra guardar.
                 </p>
               </form>
             </div>

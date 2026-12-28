@@ -47,7 +47,7 @@ export interface PersistedState {
 // Reset único de 2026-12-27 (segundo reset, pedido de novo pelo Matheus): apaga TODOS os dados uma única vez e volta
 // ao estado inicial limpo. Depois de aplicado, o id fica gravado no
 // store persistido e nenhum boot seguinte apaga de novo.
-export const RESET_ID = '2026-12-27-zero-2';
+export const RESET_ID = '2026-12-28-zero-3';
 
 const DATA_DIR = process.env['DATA_DIR'] ? path.resolve(process.env['DATA_DIR']) : path.resolve('data');
 const DATA_FILE = path.join(DATA_DIR, 'pulso-store.json');

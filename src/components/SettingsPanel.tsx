@@ -670,7 +670,7 @@ export function SettingsPanel(props: SettingsPanelProps) {
               </h3>
               <p className="text-[11px] text-[#8B95A7] leading-relaxed">
                 {hasRecoveryCode
-                  ? 'Você já tem um código guardado. Gerar um novo invalida o antigo na hora.'
+                  ? 'Você já tem um código guardado. Perdeu ele? Confirma sua senha e toca no botão pra gerar outro — o antigo para de valer na hora.'
                   : 'Você ainda não tem código de recuperação. Gere um agora e guarda — é ele que salva sua conta se esquecer a senha (não tem e-mail de recuperação).'}
               </p>
               {newRecoveryCode && <RecoveryCodeCard code={newRecoveryCode} title="Seu código novo de recuperação" />}
@@ -701,7 +701,7 @@ export function SettingsPanel(props: SettingsPanelProps) {
                     setGeneratingCode(false);
                   }
                 }}
-                className="w-full py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-[#1A1205] text-sm font-bold"
+                className="w-full py-4 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-[#1A1205] text-base font-bold"
               >
                 {generatingCode ? 'Gerando…' : hasRecoveryCode ? 'Gerar código novo' : 'Gerar meu código de recuperação'}
               </button>

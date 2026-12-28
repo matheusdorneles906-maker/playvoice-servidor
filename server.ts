@@ -835,7 +835,7 @@ app.put('/api/spotify/player/volume', async (req, res) => {
 // ---------- Connectivity Health Check & Account Auth Routes ----------
 
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, app: 'playvoice', version: '2.0.8', serverTime: Date.now() });
+  res.json({ ok: true, app: 'playvoice', version: '2.0.9', serverTime: Date.now() });
 });
 
 app.post('/api/account/register', (req, res) => {
@@ -1251,8 +1251,8 @@ app.post('/api/account/recovery-code', (req, res) => {
 app.post('/api/account/recover-password', (req, res) => {
   const email = normalizeEmail(req.body?.email);
   if (
-    rateLimited(`recover:${req.ip}`, 20, 15 * 60 * 1000) ||
-    rateLimited(`recover:${req.ip}:${email}`, 8, 15 * 60 * 1000)
+    rateLimited(`recover:${req.ip}`, 15, 15 * 60 * 1000) ||
+    rateLimited(`recover:${req.ip}:${email}`, 5, 15 * 60 * 1000)
   ) {
     res.status(429).json({ error: 'Muitas tentativas de recuperação. Aguarde alguns minutos e tente de novo.' });
     return;
