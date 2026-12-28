@@ -54,7 +54,7 @@ async function waitHealth() {
 let server = startServer();
 try {
   const health = await waitHealth();
-  check('servidor novo sobe (2.0.3)', health?.version === '2.0.3', JSON.stringify(health));
+  check('servidor novo sobe (2.0.4)', health?.version === '2.0.4', JSON.stringify(health));
 
   const owner = await register('Matheus', 'matheus', 'matheus@mig.com');
   const ownerToken = owner.data.token;
@@ -105,7 +105,7 @@ try {
 
   server = startServer();
   const health2 = await waitHealth();
-  check('servidor migrado sobe (2.0.3)', health2?.version === '2.0.3');
+  check('servidor migrado sobe (2.0.4)', health2?.version === '2.0.4');
 
   const list = await api('/api/owner/users', { token: ownerToken });
   const handles = (list.data.users || []).map((u) => u.handle).sort();

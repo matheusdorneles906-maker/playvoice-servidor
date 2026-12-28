@@ -39,7 +39,15 @@ export interface PersistedState {
   botsOptionalMigrated?: boolean;
   // Perfis de exemplo sem conta removidos (Admin só lista contas reais)
   demoProfilesRemoved?: boolean;
+  // Reset único pedido pelo Matheus ("começar do zero", mesmo endereço):
+  // guarda qual reset já rodou para nunca apagar de novo em reinício/deploy.
+  appliedResetId?: string;
 }
+
+// Reset único de 2026-12-27: apaga TODOS os dados uma única vez e volta
+// ao estado inicial limpo. Depois de aplicado, o id fica gravado no
+// store persistido e nenhum boot seguinte apaga de novo.
+export const RESET_ID = '2026-12-27-zero';
 
 const DATA_DIR = process.env['DATA_DIR'] ? path.resolve(process.env['DATA_DIR']) : path.resolve('data');
 const DATA_FILE = path.join(DATA_DIR, 'pulso-store.json');
@@ -400,6 +408,7 @@ function buildInitialState(): PersistedState {
     ownerUserId: null,
     botsOptionalMigrated: true,
     demoProfilesRemoved: true,
+    appliedResetId: RESET_ID,
   };
 }
 
@@ -533,6 +542,18 @@ class PulsoStore {
         const raw = fs.readFileSync(DATA_FILE, 'utf8');
         const parsed = JSON.parse(raw) as PersistedState;
         if (parsed && Array.isArray(parsed.servers) && Array.isArray(parsed.users)) {
+          // RESET ÚNICO (pedido do Matheus: começar do zero, mesmo endereço):
+          // se este reset ainda não rodou, descarta todos os dados antigos
+          // (contas, sessões, servidores, canais, mensagens, amigos,
+          // verificados, banidos, criador reivindicado) e volta ao estado
+          // inicial limpo — sem perfis de exemplo, sem bot forçado e com o
+          // criador NÃO reivindicado (ele reivindica pelo Admin).
+          if (parsed.appliedResetId !== RESET_ID) {
+            const fresh = buildInitialState();
+            this.persistNow(fresh);
+            console.log(`[playvoice] reset único ${RESET_ID} aplicado: dados zerados, começando do zero`);
+            return fresh;
+          }
           if (!Array.isArray(parsed.accounts)) parsed.accounts = [];
           if (!Array.isArray(parsed.sessions)) parsed.sessions = [];
           // Migração PLAYVOICE 2.0: completa campos novos sem tocar nos dados existentes
