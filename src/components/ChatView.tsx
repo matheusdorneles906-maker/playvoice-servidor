@@ -24,6 +24,7 @@ import type {
 import { Avatar } from './Avatar';
 import { AdminBadge, OwnerBadge, VerifiedBadge } from './VerifiedBadge';
 import { fileToResizedDataUrl } from '../lib/personalization';
+import { limparTextoVisivel } from '../lib/texto';
 
 interface ChatViewProps {
   server?: ServerData | null;
@@ -235,7 +236,7 @@ export function ChatView({
               <p className="text-sm text-[#8B95A7] max-w-sm mt-1">
                 {searchQuery
                   ? `Nenhum resultado para "${searchQuery}".`
-                  : channel.topic || 'Envie a primeira mensagem ou experimente /ajuda.'}
+                  : channel.topic ? limparTextoVisivel(channel.topic) : 'Envie a primeira mensagem ou experimente /ajuda.'}
               </p>
             </div>
           </div>

@@ -3,10 +3,13 @@
 # esse endereço embutido e escondido, e conecta sozinho ao abrir.
 # Plano free dorme quando fica ocioso e acorda na primeira conexão
 # (o app mostra "Conectando ao PlayVoice…" e tenta de novo sozinho).
-# ATENÇÃO: no plano free o disco é temporário — contas/servidores podem
-# resetar quando o serviço reinicia. Para guardar de verdade, ligue um
-# disco persistente (plano pago) montado em /opt/render/project/src/data
-# ou um banco externo depois.
+# ATENÇÃO: no plano free o disco é temporário — sem banco externo,
+# contas/servidores podem resetar quando o serviço reinicia.
+# PARA A CONTA NÃO SE PERDER NUNCA: crie um Postgres gratuito
+# (Neon ou Supabase), copie a connection string e cole aqui no Render
+# em Environment -> DATABASE_URL. Na primeira subida com DATABASE_URL,
+# o estado atual migra sozinho para o banco e passa a sobreviver a
+# reinício/redeploy. A connection string NUNCA vai para o GitHub.
 services:
   - type: web
     name: playvoice-ths
@@ -25,6 +28,10 @@ services:
         value: "22"
       - key: APP_URL
         value: https://playvoice-ths.onrender.com
+      # Banco permanente (Postgres Neon/Supabase gratuito): cole a
+      # connection string no painel do Render. Sem isso, JSON temporário.
+      - key: DATABASE_URL
+        sync: false
       # CRIADOR: nada automático. Ele cria a conta comum no PlayVoice, entra
       # no app PLAYVOICE ADMIN, reivindica o CRIADOR com o nome/@ dele e a
       # função bloqueia pra sempre. O verificado ele se dá depois, no Admin.

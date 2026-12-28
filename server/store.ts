@@ -17,7 +17,11 @@ import type {
   UserProfile,
 } from '../shared/types.ts';
 import type { StoredAccount, StoredSession } from './auth.ts';
-import { sha256Hex } from './auth.ts';
+import { SESSION_TTL_MS, sha256Hex } from './auth.ts';
+import {
+  createPostgresPersistence,
+  type StatePersistence,
+} from './persistence.ts';
 
 export interface PersistedState {
   servers: ServerData[];
@@ -45,12 +49,24 @@ export interface PersistedState {
   // Reset único pedido pelo Matheus ("começar do zero", mesmo endereço):
   // guarda qual reset já rodou para nunca apagar de novo em reinício/deploy.
   appliedResetId?: string;
+  // Tickets de entrada de uso único (botão "Entrar na minha conta" do
+  // Admin abre o RS Discord já logado). Só o hash fica guardado.
+  loginTickets: StoredLoginTicket[];
+}
+
+export interface StoredLoginTicket {
+  tokenHash: string;
+  userId: string;
+  accountId: string;
+  createdAt: number;
+  expiresAt: number;
+  usedAt?: number;
 }
 
 // Reset único de 2026-12-27 (segundo reset, pedido de novo pelo Matheus): apaga TODOS os dados uma única vez e volta
 // ao estado inicial limpo. Depois de aplicado, o id fica gravado no
 // store persistido e nenhum boot seguinte apaga de novo.
-export const RESET_ID = '2026-12-28-zero-3';
+export const RESET_ID = '2026-12-28-zero-4';
 
 const DATA_DIR = process.env['DATA_DIR'] ? path.resolve(process.env['DATA_DIR']) : path.resolve('data');
 const DATA_FILE = path.join(DATA_DIR, 'pulso-store.json');
@@ -411,6 +427,7 @@ function buildInitialState(): PersistedState {
     channelPasswords: {},
     ownerUserId: null,
     moderationIncidents: [],
+    loginTickets: [],
     botsOptionalMigrated: true,
     demoProfilesRemoved: true,
     appliedResetId: RESET_ID,
@@ -536,9 +553,54 @@ function removeDemoProfiles(state: PersistedState): boolean {
 class PulsoStore {
   state: PersistedState;
   private saveTimer: NodeJS.Timeout | null = null;
+  private db: StatePersistence | null = null;
+  private dbSaveChain: Promise<void> = Promise.resolve();
+  private dbSaveQueued = false;
 
   constructor() {
     this.state = this.load();
+  }
+
+  // 'postgres' quando DATABASE_URL está ligado (conta sobrevive a
+  // reinício/redeploy); 'json' no disco local temporário.
+  get storageKind(): 'postgres' | 'json' {
+    return this.db ? 'postgres' : 'json';
+  }
+
+  // Liga o banco externo (se DATABASE_URL existir) ANTES de abrir a porta.
+  // Primeira subida com banco: migra o estado atual do JSON para o banco,
+  // sem apagar nada. Nas seguintes, o banco é a fonte da verdade e o JSON
+  // vira só uma cópia local de reserva.
+  async initPersistence(): Promise<void> {
+    const databaseUrl = process.env['DATABASE_URL']?.trim();
+    if (!databaseUrl) {
+      console.log('[rsdiscord] armazenamento: JSON local (sem DATABASE_URL)');
+      return;
+    }
+    try {
+      const persistence = await createPostgresPersistence(databaseUrl);
+      const raw = await persistence.load();
+      this.db = persistence;
+      if (raw) {
+        const parsed = JSON.parse(raw) as PersistedState;
+        if (parsed && Array.isArray(parsed.servers) && Array.isArray(parsed.users)) {
+          this.state = this.normalize(parsed);
+          console.log('[rsdiscord] armazenamento: Postgres (estado carregado do banco)');
+        } else {
+          console.error('[rsdiscord] estado do banco inválido; mantendo o estado local e regravando');
+        }
+      } else {
+        console.log('[rsdiscord] armazenamento: Postgres (migrando o estado atual para o banco)');
+      }
+      this.persistNow(this.state);
+      await this.dbSaveChain;
+    } catch (err) {
+      // Banco fora do ar não derruba o app: segue no JSON e tenta gravar
+      // no banco de novo a cada salvamento futuro (db continua ligado só
+      // se a conexão inicial funcionou).
+      console.error('[rsdiscord] falha ao ligar o Postgres, seguindo no JSON local:', err);
+      this.db = null;
+    }
   }
 
   private load(): PersistedState {
@@ -547,6 +609,20 @@ class PulsoStore {
         const raw = fs.readFileSync(DATA_FILE, 'utf8');
         const parsed = JSON.parse(raw) as PersistedState;
         if (parsed && Array.isArray(parsed.servers) && Array.isArray(parsed.users)) {
+          return this.normalize(parsed);
+        }
+      }
+    } catch (err) {
+      console.error('Failed to load store, creating fresh state:', err);
+    }
+    const fresh = buildInitialState();
+    this.persistNow(fresh);
+    return fresh;
+  }
+
+  // Reset único + migrações, igual para estado vindo do JSON ou do banco.
+  private normalize(parsed: PersistedState): PersistedState {
+    {
           // RESET ÚNICO (pedido do Matheus: começar do zero, mesmo endereço):
           // se este reset ainda não rodou, descarta todos os dados antigos
           // (contas, sessões, servidores, canais, mensagens, amigos,
@@ -570,6 +646,7 @@ class PulsoStore {
           if (!parsed.activityByUser) parsed.activityByUser = {};
           if (!parsed.channelPasswords) parsed.channelPasswords = {};
           if (!Array.isArray(parsed.moderationIncidents)) parsed.moderationIncidents = [];
+          if (!Array.isArray(parsed.loginTickets)) parsed.loginTickets = [];
           if (parsed.ownerUserId === undefined) parsed.ownerUserId = null;
           // Migração PERFIS DE EXEMPLO: fora perfis sem conta (demo/seed).
           // Contas reais (inclusive a do criador) ficam intactas.
@@ -616,19 +693,15 @@ class PulsoStore {
             parsed.botsOptionalMigrated = true;
             this.persistNow(parsed);
           }
-          // Prune expired sessions on boot
+          // Prune expired sessions/tickets on boot
           const now = Date.now();
           parsed.sessions = parsed.sessions.filter((s) => s.expiresAt > now);
+          parsed.loginTickets = (parsed.loginTickets || []).filter(
+            (t) => !t.usedAt && t.expiresAt > now,
+          );
           if (demoRemoved) this.persistNow(parsed);
           return parsed;
-        }
-      }
-    } catch (err) {
-      console.error('Failed to load store, creating fresh state:', err);
     }
-    const fresh = buildInitialState();
-    this.persistNow(fresh);
-    return fresh;
   }
 
   scheduleSave(): void {
@@ -639,16 +712,41 @@ class PulsoStore {
   }
 
   private persistNow(snapshot: PersistedState): void {
+    const json = JSON.stringify(snapshot, null, 2);
     try {
       if (!fs.existsSync(DATA_DIR)) {
         fs.mkdirSync(DATA_DIR, { recursive: true });
       }
       const tmp = `${DATA_FILE}.tmp`;
-      fs.writeFileSync(tmp, JSON.stringify(snapshot, null, 2), 'utf8');
+      fs.writeFileSync(tmp, json, 'utf8');
       fs.renameSync(tmp, DATA_FILE);
     } catch (err) {
       console.error('Failed to persist store:', err);
     }
+    if (this.db) this.queueDbSave();
+  }
+
+  // Grava no banco em fila (uma gravação por vez, sempre o estado mais
+  // novo). Falha de rede não perde o próximo salvamento: tenta de novo
+  // com o estado atual.
+  private queueDbSave(): void {
+    if (!this.db || this.dbSaveQueued) return;
+    this.dbSaveQueued = true;
+    this.dbSaveChain = this.dbSaveChain.then(async () => {
+      this.dbSaveQueued = false;
+      if (!this.db) return;
+      try {
+        await this.db.save(JSON.stringify(this.state));
+      } catch (err) {
+        console.error('[rsdiscord] falha ao gravar no Postgres (JSON local continua salvo):', err);
+      }
+    });
+  }
+
+  // Espera a gravação no banco terminar (testes/encerramento limpo).
+  async flushPersistence(): Promise<void> {
+    this.persistNow(this.state);
+    await this.dbSaveChain;
   }
 
   logActivity(userId: string, kind: string, label: string): void {
@@ -702,6 +800,12 @@ class PulsoStore {
     const user = this.state.users.find((u) => u.id === session.userId);
     const account = this.state.accounts.find((a) => a.id === session.accountId);
     if (!user || !account) return null;
+    // Conta salva permanente: sessão usada renova a validade sozinha,
+    // então quem entra todo dia nunca é deslogado por expiração.
+    if (session.expiresAt - now < SESSION_TTL_MS - 24 * 60 * 60 * 1000) {
+      session.expiresAt = now + SESSION_TTL_MS;
+      this.scheduleSave();
+    }
     return { session, user, account };
   }
 

@@ -295,7 +295,7 @@ export function useWebRTCVoice({ userId, sendSignal, soundEnabled, onToast, mast
   const captureMic = useCallback(
     async (deviceId?: string, suppression = noiseSuppression): Promise<MediaStream | null> => {
       if (!navigator.mediaDevices?.getUserMedia) {
-        onToast('Seu navegador não suporta captura de microfone via WebRTC.', 'error');
+        onToast('Seu aparelho não suporta captura de microfone para a chamada.', 'error');
         return null;
       }
       try {

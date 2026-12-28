@@ -10,6 +10,7 @@ import {
 import { fileToResizedDataUrl } from '../lib/personalization';
 import { Avatar } from './Avatar';
 import { VerifiedBadge } from './VerifiedBadge';
+import { limparTextoVisivel } from '../lib/texto';
 
 interface ServerSettingsModalProps {
   server: ServerData;
@@ -653,7 +654,7 @@ export function ServerSettingsModal({
                         {ch.hasPassword && <span className="text-[10px] text-zinc-200">senha</span>}
                       </div>
                       <div className="text-[11px] text-[#8B95A7]">
-                        {ch.category}{ch.userLimit ? ` · limite ${ch.userLimit}` : ''}{ch.topic ? ` · ${ch.topic}` : ''}
+                        {ch.category}{ch.userLimit ? ` · limite ${ch.userLimit}` : ''}{ch.topic ? ` · ${limparTextoVisivel(ch.topic)}` : ''}
                       </div>
                     </div>
                   </div>

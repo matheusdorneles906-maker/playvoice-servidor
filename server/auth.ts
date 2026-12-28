@@ -43,7 +43,13 @@ export interface PendingOtpChallenge {
 export const OTP_TTL_MS = 5 * 60 * 1000; // 5 minutes
 export const OTP_RESEND_COOLDOWN_MS = 20 * 1000; // 20 seconds
 export const OTP_MAX_ATTEMPTS = 5;
-export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+// Conta salva permanente no aparelho: sessão longa (10 anos) que ainda
+// renova a validade a cada uso (ver findSessionByToken no store).
+// Só sai se a pessoa tocar em Sair, trocar a senha pela recuperação
+// ou for banida.
+export const SESSION_TTL_MS = 3650 * 24 * 60 * 60 * 1000; // 10 anos
+// Ticket do botão "Entrar na minha conta" do Admin: uso único, 5 minutos.
+export const LOGIN_TICKET_TTL_MS = 5 * 60 * 1000;
 const MAX_CHALLENGES = 500;
 
 const globalChallenges = globalThis as typeof globalThis & {

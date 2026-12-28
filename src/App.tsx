@@ -65,6 +65,7 @@ import {
 import { useWebRTCVoice } from './hooks/useWebRTCVoice';
 import { requestPushPermission, sendDesktopNotification } from './lib/notifications';
 import { playNotificationChime } from './lib/sound';
+import { limparTextoVisivel } from './lib/texto';
 
 type RightPanelTab = 'members' | 'spotify' | 'notifications' | 'friends' | null;
 
@@ -316,10 +317,65 @@ export default function App() {
     [savedPrefs],
   );
 
+  // Ticket de entrada vindo do botão "Entrar na minha conta" do Admin:
+  // troca o ticket (uso único) por uma sessão salva e entra direto.
+  const consumeLoginTicket = useCallback(
+    async (ticket: string): Promise<boolean> => {
+      try {
+        const res = await fetch(apiUrl('/api/account/login-ticket'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ticket }),
+        });
+        const data = (await res.json().catch(() => ({}))) as AuthSessionResponse & {
+          error?: string;
+        };
+        if (!res.ok || !data.token) {
+          addToast(data.error || 'Esse link de entrada expirou. Aperte o botão no Admin de novo.', 'error');
+          return false;
+        }
+        localStorage.setItem(SESSION_TOKEN_KEY, data.token);
+        setSessionToken(data.token);
+        setSessionEmail(data.email);
+        setCurrentUserId(data.user.id);
+        setSavedPrefs(data.preferences || {});
+        setLoading(true);
+        addToast(`Bem-vindo, ${data.user.name}! Você entrou direto pelo Admin. 👑`, 'success');
+        return true;
+      } catch {
+        addToast('Não consegui conectar pra entrar. Confira a internet e aperte o botão no Admin de novo.', 'error');
+        return false;
+      }
+    },
+    [addToast],
+  );
+
+  // App já aberto e o Admin aperta o botão: o Android chama esta função.
+  useEffect(() => {
+    (window as any).__rsLoginTicket = (ticket: string) => {
+      if (ticket) void consumeLoginTicket(ticket);
+    };
+    return () => {
+      delete (window as any).__rsLoginTicket;
+    };
+  }, [consumeLoginTicket]);
+
   // Restore saved session token on boot
   useEffect(() => {
     let active = true;
     (async () => {
+      // Veio do Admin pelo link rsdiscord://entrar?ticket=... (o Android
+      // coloca o ticket no hash da página ao abrir o app).
+      const hashTicket = new URLSearchParams(window.location.hash.replace(/^#/, '')).get('ticket');
+      if (hashTicket) {
+        history.replaceState(null, '', window.location.pathname + window.location.search);
+        const ok = await consumeLoginTicket(hashTicket);
+        if (active) {
+          setAuthReady(true);
+          if (!ok) setLoading(false);
+        }
+        return;
+      }
       const storedToken = localStorage.getItem(SESSION_TOKEN_KEY);
       if (!storedToken) {
         if (active) {
@@ -358,6 +414,7 @@ export default function App() {
     return () => {
       active = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Load workspace snapshot once authenticated
@@ -1175,7 +1232,7 @@ export default function App() {
               <>
                 <span className="hidden lg:inline text-white/15">·</span>
                 <p className="hidden lg:block text-xs text-[#8B95A7] truncate">
-                  {activeChannel.topic}
+                  {limparTextoVisivel(activeChannel.topic)}
                 </p>
               </>
             )}

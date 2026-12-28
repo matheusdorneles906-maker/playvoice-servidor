@@ -17,6 +17,7 @@ import type { Channel, VoiceParticipant } from '../../shared/types';
 import type { RemoteScreenStream } from '../hooks/useWebRTCVoice';
 import { Avatar } from './Avatar';
 import { VerifiedBadge } from './VerifiedBadge';
+import { limparTextoVisivel } from '../lib/texto';
 
 interface VoiceStageProps {
   channel: Channel;
@@ -162,7 +163,7 @@ export function VoiceStage({
           <div>
             <h2 className="font-display text-lg font-semibold text-white">{channel.name}</h2>
             <p className="text-sm text-[#8B95A7]">
-              {channel.topic || 'Canal de voz ponto a ponto via WebRTC'} ·{' '}
+              {channel.topic ? limparTextoVisivel(channel.topic) : 'Canal de voz em tempo real'} ·{' '}
               <span className="font-mono tabular-nums">
                 {participants.length}
                 {channel.userLimit ? `/${channel.userLimit}` : ''} na sala
@@ -298,7 +299,7 @@ export function VoiceStage({
                 Ninguém na sala ainda
               </h3>
               <p className="text-sm text-[#8B95A7]">
-                Entre agora para iniciar uma chamada de voz em tempo real via WebRTC com seus amigos.
+                Entre agora para iniciar uma chamada de voz em tempo real com seus amigos.
               </p>
             </div>
             <button

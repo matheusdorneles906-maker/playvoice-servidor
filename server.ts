@@ -30,6 +30,7 @@ import { detectProfanity } from './server/moderation.ts';
 import {
   OTP_MAX_ATTEMPTS,
   OTP_TTL_MS,
+  LOGIN_TICKET_TTL_MS,
   SESSION_TTL_MS,
   createSessionToken,
   generateRecoveryCode,
@@ -949,7 +950,7 @@ app.put('/api/spotify/player/volume', async (req, res) => {
 // ---------- Connectivity Health Check & Account Auth Routes ----------
 
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, app: 'playvoice', version: '2.2.0', serverTime: Date.now() });
+  res.json({ ok: true, app: 'playvoice', version: '2.3.0', storage: store.storageKind, serverTime: Date.now() });
 });
 
 app.post('/api/account/register', (req, res) => {
@@ -2396,6 +2397,84 @@ app.post('/api/reports', (req, res) => {
 });
 
 
+
+// ---------- Botão "Entrar na minha conta" do Admin ----------
+// O criador, já logado no RS Discord Admin, aperta o botão e o RS Discord
+// abre automaticamente já logado na conta dele. O Admin pede um ticket de
+// uso único (5 minutos, só o hash fica guardado) e abre o app pelo link
+// rsdiscord://entrar?ticket=...; o app troca o ticket por uma sessão nova.
+app.post('/api/admin/open-app-ticket', (req, res) => {
+  const user = getRequestUser(req);
+  if (!user || !isOwnerAccount(user.id)) {
+    res.status(403).json({ error: 'Esse botão é só do criador do RS Discord.' });
+    return;
+  }
+  if (rateLimited(`open-app:${user.id}`, 30, 10 * 60 * 1000)) {
+    res.status(429).json({ error: 'Muitas tentativas. Aguarde alguns minutos.' });
+    return;
+  }
+  const account = store.findAccountByUserId(user.id);
+  if (!account) {
+    res.status(404).json({ error: 'Conta não encontrada.' });
+    return;
+  }
+  const now = Date.now();
+  const { token: ticket, tokenHash } = createSessionToken();
+  store.state.loginTickets = (store.state.loginTickets || []).filter(
+    (t) => !t.usedAt && t.expiresAt > now && t.userId !== user.id,
+  );
+  store.state.loginTickets.push({
+    tokenHash,
+    userId: user.id,
+    accountId: account.id,
+    createdAt: now,
+    expiresAt: now + LOGIN_TICKET_TTL_MS,
+  });
+  store.scheduleSave();
+  res.json({ ok: true, ticket, expiresAt: now + LOGIN_TICKET_TTL_MS });
+});
+
+app.post('/api/account/login-ticket', (req, res) => {
+  if (rateLimited(`login-ticket:${req.ip}`, 20, 10 * 60 * 1000)) {
+    res.status(429).json({ error: 'Muitas tentativas. Aguarde alguns minutos.' });
+    return;
+  }
+  const ticket = typeof req.body?.ticket === 'string' ? req.body.ticket.trim() : '';
+  const now = Date.now();
+  const entry = ticket
+    ? (store.state.loginTickets || []).find((t) => t.tokenHash === sha256Hex(ticket))
+    : undefined;
+  if (!entry || entry.usedAt || entry.expiresAt <= now) {
+    res.status(401).json({
+      error: 'Esse link de entrada expirou ou já foi usado. Abra o Admin e aperte o botão de novo.',
+    });
+    return;
+  }
+  const user = store.state.users.find((u) => u.id === entry.userId);
+  const account = store.state.accounts.find((a) => a.id === entry.accountId);
+  if (!user || !account) {
+    res.status(401).json({ error: 'Conta não encontrada. Entre com e-mail e senha.' });
+    return;
+  }
+  if (isBannedAccount(user.id)) {
+    res.status(403).json({ error: bannedMessage(user), banned: true });
+    return;
+  }
+  entry.usedAt = now; // uso único
+  account.lastLoginAt = now;
+  const { token, tokenHash } = createSessionToken();
+  store.state.sessions.push({
+    tokenHash,
+    userId: user.id,
+    accountId: account.id,
+    createdAt: now,
+    expiresAt: now + SESSION_TTL_MS,
+  });
+  store.scheduleSave();
+  store.logActivity(user.id, 'login', 'Entrou no RS Discord pelo botão do Admin');
+  res.json({ token, user, email: account.email, preferences: account.preferences || {} });
+});
+
 // ---------- CRIADOR reivindicado pelo app ADMIN (nada automático) ----------
 // Sem criador ainda: quem entrar no Admin com a conta dele reivindica colocando
 // o nome/@ de criador e confirmando. Ao reivindicar, BLOQUEIA pra sempre.
@@ -3695,6 +3774,9 @@ wss.on('connection', (ws) => {
 });
 
 async function startServer() {
+  // Banco externo primeiro: com DATABASE_URL, contas/criador/mensagens
+  // vivem no Postgres e sobrevivem a reinício/redeploy do Render Free.
+  await store.initPersistence();
   const port = Number(process.env['PORT'] || 3000);
   if (process.env['NODE_ENV'] !== 'production') {
     const vite = await createViteServer({

@@ -103,7 +103,7 @@ public class MainActivity extends Activity {
         settings.setSupportZoom(false);
         settings.setBuiltInZoomControls(false);
         settings.setCacheMode(WebSettings.LOAD_DEFAULT);
-        settings.setUserAgentString(settings.getUserAgentString() + " RSDiscord-Android/2.2.0");
+        settings.setUserAgentString(settings.getUserAgentString() + " RSDiscord-Android/2.3.0");
 
         webView.addJavascriptInterface(new NativeBridge(), "PlayVoiceNative");
 
@@ -218,11 +218,38 @@ public class MainActivity extends Activity {
             }
         });
 
-        if (savedInstanceState != null) {
+        String ticket = loginTicketFromIntent(getIntent());
+        if (ticket != null) {
+            // Veio do botão do Admin: o app web troca o ticket pela sessão.
+            webView.loadUrl(APP_ORIGIN + "/index.html#ticket=" + ticket);
+        } else if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState);
         } else {
             webView.loadUrl(APP_ORIGIN + "/index.html");
         }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        String ticket = loginTicketFromIntent(intent);
+        if (ticket != null && webView != null) {
+            // App já aberto: entra direto na conta sem recarregar tudo.
+            webView.evaluateJavascript(
+                    "window.__rsLoginTicket && window.__rsLoginTicket('" + ticket + "')", null);
+        }
+    }
+
+    // Ticket de entrada do Admin (rsdiscord://entrar?ticket=...).
+    // Só aceita hexadecimal, como o servidor gera.
+    private String loginTicketFromIntent(Intent intent) {
+        if (intent == null || intent.getData() == null) return null;
+        Uri data = intent.getData();
+        if (!"rsdiscord".equals(data.getScheme()) || !"entrar".equals(data.getHost())) return null;
+        String ticket = data.getQueryParameter("ticket");
+        if (ticket == null || !ticket.matches("[0-9a-fA-F]{32,128}")) return null;
+        return ticket;
     }
 
     @Override

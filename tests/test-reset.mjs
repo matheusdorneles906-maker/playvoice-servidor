@@ -1,4 +1,4 @@
-// Reset único "começar do zero" (2026-12-28-zero-3): store antigo com
+// Reset único "começar do zero" (2026-12-28-zero-4): store antigo com
 // contas/servidores/mensagens é zerado uma vez; o boot seguinte NÃO
 // apaga de novo e o fluxo novo (conta -> reivindicar criador no Admin
 // -> dar o próprio verificado) funciona. Uso: node tests/test-reset.mjs
@@ -32,7 +32,7 @@ const oldState = {
   listeningByServer: {}, notifications: [], friendships: { usr_velho: ['usr_banido'] },
   friendRequests: [], dmThreads: [], blockedByUser: {}, reports: [],
   activityByUser: {}, channelPasswords: {}, ownerUserId: 'usr_velho',
-  botsOptionalMigrated: true, demoProfilesRemoved: true, appliedResetId: '2026-12-27-zero-2',
+  botsOptionalMigrated: true, demoProfilesRemoved: true, appliedResetId: '2026-12-28-zero-3',
 };
 fs.writeFileSync(path.join(DATA, 'pulso-store.json'), JSON.stringify(oldState, null, 2));
 
@@ -74,10 +74,10 @@ async function waitHealth() {
 let server = startServer();
 try {
   const health = await waitHealth();
-  check('servidor sobe na 2.2.0', health?.version === '2.2.0', JSON.stringify(health));
+  check('servidor sobe na 2.3.0', health?.version === '2.3.0', JSON.stringify(health));
 
   const saved = JSON.parse(fs.readFileSync(path.join(DATA, 'pulso-store.json'), 'utf8'));
-  check('reset gravou o resetId', saved.appliedResetId === '2026-12-28-zero-3');
+  check('reset gravou o resetId', saved.appliedResetId === '2026-12-28-zero-4');
   check('contas antigas apagadas', saved.accounts.length === 0 && saved.users.length === 0 && saved.sessions.length === 0);
   check('criador NÃO reivindicado', !saved.ownerUserId);
   check('servidor/mensagem antigos apagados', !saved.servers.some((s) => s.id === 'srv_antigo') && Object.keys(saved.messagesByChannel).length === 0);
@@ -109,13 +109,13 @@ try {
   // Segundo boot: reset NÃO roda de novo
   server = startServer();
   const health2 = await waitHealth();
-  check('segundo boot sobe (2.2.0)', health2?.version === '2.2.0');
+  check('segundo boot sobe (2.3.0)', health2?.version === '2.3.0');
   const session = await api('/api/account/session', { token });
   check('conta nova continua logada após reinício (sem novo reset)', session.status === 200, JSON.stringify(session.data));
   const status2 = await api('/api/admin/status', { token });
   check('criador continua reivindicado após reinício', status2.data.claimed === true && status2.data.isOwner === true);
   const saved2 = JSON.parse(fs.readFileSync(path.join(DATA, 'pulso-store.json'), 'utf8'));
-  check('dados novos preservados no disco', saved2.accounts.length === 1 && saved2.ownerUserId === ownerId && saved2.appliedResetId === '2026-12-28-zero-3');
+  check('dados novos preservados no disco', saved2.accounts.length === 1 && saved2.ownerUserId === ownerId && saved2.appliedResetId === '2026-12-28-zero-4');
 } catch (err) {
   fail++;
   console.log('FAIL  exceção: ' + (err?.stack || err));

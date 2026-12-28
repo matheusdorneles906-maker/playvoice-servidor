@@ -117,7 +117,7 @@ try {
     if (!health) await sleep(500);
   }
   check('health responde', Boolean(health?.ok), JSON.stringify(health));
-  check('health é PlayVoice 2.0', health?.app === 'playvoice' && health?.version === '2.2.0');
+  check('health é PlayVoice 2.0', health?.app === 'playvoice' && health?.version === '2.3.0');
 
   // Criador: primeira conta (Matheus) nasce criador verificado
   const owner = await register('Matheus', 'matheus', 'matheus@teste.com');
