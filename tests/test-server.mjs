@@ -117,7 +117,7 @@ try {
     if (!health) await sleep(500);
   }
   check('health responde', Boolean(health?.ok), JSON.stringify(health));
-  check('health é PlayVoice 2.0', health?.app === 'playvoice' && health?.version === '2.0.4');
+  check('health é PlayVoice 2.0', health?.app === 'playvoice' && health?.version === '2.0.6');
 
   // Criador: primeira conta (Matheus) nasce criador verificado
   const owner = await register('Matheus', 'matheus', 'matheus@teste.com');
@@ -308,6 +308,32 @@ try {
   // Segurança / conta
   const stats = await api('/api/profile/stats', { token: ownerToken });
   check('estatísticas reais', stats.data.servers >= 1 && stats.data.friends >= 1);
+
+  // Foto de capa do perfil (galeria): enviar, outro ver, trocar, remover
+  const capa1 = 'data:image/jpeg;base64,' + Buffer.from('capa-um').toString('base64');
+  const capa2 = 'data:image/png;base64,' + Buffer.from('capa-dois').toString('base64');
+  const setCapa = await api('/api/profile', {
+    method: 'POST', token: ownerToken,
+    body: { name: 'Matheus', handle: 'matheus', bio: 'criador', bannerUrl: capa1 },
+  });
+  check('salvar foto de capa', setCapa.status === 200 && setCapa.data.user?.bannerUrl === capa1, JSON.stringify(setCapa.data).slice(0,200));
+  const bootCapa = await api('/api/bootstrap', { token: friendToken });
+  check('outro usuário vê a capa no perfil', bootCapa.data.users?.find((u) => u.id === ownerId)?.bannerUrl === capa1);
+  const trocaCapa = await api('/api/profile', {
+    method: 'POST', token: ownerToken,
+    body: { name: 'Matheus', handle: 'matheus', bio: 'criador', bannerUrl: capa2 },
+  });
+  check('trocar foto de capa', trocaCapa.status === 200 && trocaCapa.data.user?.bannerUrl === capa2);
+  const semCapa = await api('/api/profile', {
+    method: 'POST', token: ownerToken,
+    body: { name: 'Matheus', handle: 'matheus', bio: 'criador', removeBanner: true },
+  });
+  check('remover foto de capa', semCapa.status === 200 && !semCapa.data.user?.bannerUrl);
+  const capaInvalida = await api('/api/profile', {
+    method: 'POST', token: ownerToken,
+    body: { name: 'Matheus', handle: 'matheus', bio: 'criador', bannerUrl: 'javascript:alert(1)' },
+  });
+  check('capa inválida não entra', capaInvalida.status === 200 && !capaInvalida.data.user?.bannerUrl);
   const sessions = await api('/api/account/sessions', { token: ownerToken });
   check('sessões listadas', sessions.data.sessions?.length >= 1);
   const report = await api('/api/reports', {

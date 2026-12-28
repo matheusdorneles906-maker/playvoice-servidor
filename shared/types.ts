@@ -35,6 +35,7 @@ export interface UserProfile {
   banReason?: string;
   bannedAt?: number;
   bannerColor?: string;
+  bannerUrl?: string;
   createdAt?: number;
   isBot?: boolean;
   botDescription?: string;

@@ -833,7 +833,7 @@ app.put('/api/spotify/player/volume', async (req, res) => {
 // ---------- Connectivity Health Check & Account Auth Routes ----------
 
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, app: 'playvoice', version: '2.0.4', serverTime: Date.now() });
+  res.json({ ok: true, app: 'playvoice', version: '2.0.6', serverTime: Date.now() });
 });
 
 app.post('/api/account/register', (req, res) => {
@@ -1245,12 +1245,18 @@ app.post('/api/profile', (req, res) => {
       .replace(/[^a-z0-9_.-]/g, '') || user.handle;
   const avatarColor = safeColor(req.body?.avatarColor, user.avatarColor);
   const avatarUrl = safeUrl(req.body?.avatarUrl);
+  const bannerUrl = safeUrl(req.body?.bannerUrl);
+  // Status/atividade são presença interna: só mudam se vierem no corpo
+  // (a tela de perfil limpa não envia mais esses campos).
   const status: MemberStatus = ['online', 'playing', 'idle', 'dnd', 'offline', 'invisible'].includes(
     req.body?.status,
   )
     ? req.body.status
     : user.status;
-  const activity = cleanText(req.body?.activity, 60) || undefined;
+  const activity =
+    typeof req.body?.activity === 'string'
+      ? cleanText(req.body.activity, 60) || undefined
+      : user.activity;
 
   // Nome e @usuário únicos (sem copiar nome dos outros)
   const clash = findNameClash(name, handle, user.id);
@@ -1274,6 +1280,8 @@ app.post('/api/profile', (req, res) => {
   user.avatarColor = avatarColor;
   if (req.body?.removeAvatar) user.avatarUrl = undefined;
   else if (avatarUrl) user.avatarUrl = avatarUrl;
+  if (req.body?.removeBanner) user.bannerUrl = undefined;
+  else if (bannerUrl) user.bannerUrl = bannerUrl;
   user.status = status;
   user.activity = activity;
   if (typeof req.body?.bio === 'string') user.bio = cleanText(req.body.bio, 180);
