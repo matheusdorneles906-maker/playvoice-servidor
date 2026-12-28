@@ -53,6 +53,7 @@ export function CallOverlay(props: CallOverlayProps) {
             <div className="font-display font-bold text-white text-xl flex items-center justify-center gap-1.5">
               {from.name}
               {from.verified && <VerifiedBadge size={19} />}
+
             </div>
             <p className="text-sm text-[#94A3B8] mt-1">
               {incoming.call.group ? 'Chamada em grupo no PlayVoice…' : 'Chamando no PlayVoice…'}
@@ -165,7 +166,8 @@ export function CallOverlay(props: CallOverlayProps) {
                 <Avatar name={f.name} src={f.avatarUrl} color={f.avatarColor} size="xs" />
                 <span className="text-sm text-white flex items-center gap-1.5">
                   {f.name}
-                  {f.verified && <VerifiedBadge size={13} />}
+                  {f.verified && <VerifiedBadge size={14} />}
+
                 </span>
               </button>
             ))}

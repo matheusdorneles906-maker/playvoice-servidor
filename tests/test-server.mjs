@@ -117,7 +117,7 @@ try {
     if (!health) await sleep(500);
   }
   check('health responde', Boolean(health?.ok), JSON.stringify(health));
-  check('health é PlayVoice 2.0', health?.app === 'playvoice' && health?.version === '2.0.2');
+  check('health é PlayVoice 2.0', health?.app === 'playvoice' && health?.version === '2.0.3');
 
   // Criador: primeira conta (Matheus) nasce criador verificado
   const owner = await register('Matheus', 'matheus', 'matheus@teste.com');
@@ -186,6 +186,11 @@ try {
   // Bootstrap personalizado
   const boot = await api('/api/bootstrap', { token: ownerToken });
   check('bootstrap traz servidores do criador', boot.data.servers?.length >= 3);
+  check('sem perfis de exemplo sem conta', !(boot.data.users || []).some((u) => ['anfitriao', 'anaclara', 'rafa', 'brunox'].includes(u.handle)));
+  const demoSearch = await api('/api/owner/users?q=anaclara', { token: ownerToken });
+  check('Admin não lista demo @anaclara', (demoSearch.data.users || []).length === 0);
+  const demoFriend = await api('/api/friends/request', { method: 'POST', token: ownerToken, body: { handleOrId: '@brunox' } });
+  check('não dá pra adicionar demo como amigo', demoFriend.status === 404);
   check('bootstrap traz servidores públicos p/ descobrir', Array.isArray(boot.data.publicServers));
 
   // Amigos

@@ -226,6 +226,7 @@ export function ServerSettingsModal({
                       <span className="flex-1 min-w-0 text-sm text-white truncate flex items-center gap-1.5">
                         {member.name}
                         {member.verified && <VerifiedBadge size={13} />}
+
                         {mid === server.ownerId && <span className="text-[10px] text-amber-300 font-bold">CRIADOR DO SERVIDOR</span>}
                       </span>
                       {canEditServer && mid !== server.ownerId && mid !== currentUserId && (

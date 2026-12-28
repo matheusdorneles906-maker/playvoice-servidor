@@ -22,8 +22,8 @@ import type {
   UserProfile,
 } from '../../shared/types';
 import { Avatar } from './Avatar';
-import { fileToResizedDataUrl } from '../lib/personalization';
 import { VerifiedBadge } from './VerifiedBadge';
+import { fileToResizedDataUrl } from '../lib/personalization';
 
 interface ChatViewProps {
   server?: ServerData | null;
@@ -300,6 +300,7 @@ export function ChatView({
                           {users.find((u) => u.id === msg.authorId)?.verified && (
                             <VerifiedBadge size={14} />
                           )}
+
                         </span>
                         {msg.isBot && (
                           <span className="text-[10px] font-mono font-semibold text-[#4F7CFF]">

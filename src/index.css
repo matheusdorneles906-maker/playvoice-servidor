@@ -170,7 +170,7 @@ body { background: var(--pv-bg); color: var(--pv-text); }
   background-color: color-mix(in srgb, var(--pv-accent) 22%, var(--pv-surface2)) !important;
 }
 /* Acento do tema no lugar do azul antigo */
-[class*="bg-[#4F7CFF]"] { background-color: var(--pv-accent) !important; }
+*:not(body)[class*="bg-[#4F7CFF]"] { background-color: var(--pv-accent) !important; }
 [class*="hover:bg-[#628BFF]"]:hover { background-color: var(--pv-accent2) !important; }
 [class*="text-[#4F7CFF]"] { color: var(--pv-accent) !important; }
 [class*="border-[#4F7CFF]"] { border-color: var(--pv-accent) !important; }
@@ -188,6 +188,28 @@ html[data-pv-light="1"] [class*="text-[#8B95A7]"],
 html[data-pv-light="1"] [class*="text-[#6B7689]"] { color: var(--pv-muted) !important; }
 html[data-pv-light="1"] [class*="border-white"] { border-color: rgba(20,20,31,0.12) !important; }
 html[data-pv-light="1"] [class*="bg-white/"] { background-color: rgba(20,20,31,0.06) !important; }
+/* Claro de verdade: campos, placeholder, vidro e rolagem legíveis */
+html[data-pv-light="1"] input, html[data-pv-light="1"] textarea, html[data-pv-light="1"] select {
+  color: var(--pv-text);
+  color-scheme: light;
+}
+html[data-pv-light="1"] input::placeholder, html[data-pv-light="1"] textarea::placeholder { color: var(--pv-muted); }
+html[data-pv-light="1"] .pv-owner-badge { background: rgba(245,158,11,0.22) !important; color: #92400E !important; }
+html[data-pv-light="1"] .pv-glass {
+  border-color: color-mix(in srgb, var(--pv-accent) 28%, rgba(20,20,31,0.10));
+  box-shadow: 0 14px 36px rgba(20,20,31,0.14);
+}
+html[data-pv-light="1"] * { scrollbar-color: rgba(20,20,31,0.22) transparent; }
+html[data-pv-light="1"] *::-webkit-scrollbar-thumb { background-color: rgba(20,20,31,0.22); }
+/* Botão colorido continua com texto branco no claro */
+html[data-pv-light="1"] *:not(body)[class*="bg-[#4F7CFF]"].text-white,
+html[data-pv-light="1"] [class*="bg-rose-"].text-white,
+html[data-pv-light="1"] [class*="bg-red-"].text-white,
+html[data-pv-light="1"] [class*="bg-emerald-"].text-white,
+html[data-pv-light="1"] [class*="bg-green-"].text-white,
+html[data-pv-light="1"] [class*="bg-blue-"].text-white,
+html[data-pv-light="1"] [class*="bg-violet-"].text-white,
+html[data-pv-light="1"] [class*="bg-purple-"].text-white { color: #fff !important; }
 
 /* Alto contraste */
 html[data-pv-contrast="1"] { --pv-muted: var(--pv-text); }

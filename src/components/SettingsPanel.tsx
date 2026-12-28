@@ -5,7 +5,9 @@ import {
   ImagePlus,
   KeyRound,
   Mic,
+  Moon,
   Palette,
+  Sun,
   ShieldCheck,
   Trash2,
   User,
@@ -434,7 +436,34 @@ export function SettingsPanel(props: SettingsPanelProps) {
 
           {tab === 'aparencia' && (
             <>
-              <h3 className="text-sm font-semibold text-white">Papel de parede</h3>
+              <h3 className="text-sm font-semibold text-white">Fundo claro ou escuro</h3>
+              <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Fundo claro ou escuro">
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={p.appearance === 'light'}
+                  onClick={() => setP({ appearance: 'light' })}
+                  className={`flex items-center justify-center gap-2 py-3.5 rounded-2xl border text-sm font-bold transition-all ${p.appearance === 'light' ? 'ring-2 ring-[#8B5CF6] border-transparent' : 'border-white/[0.12]'}`}
+                  style={{ background: '#F5F6FA', color: '#14141F' }}
+                >
+                  <Sun className="h-5 w-5" /> Claro
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={p.appearance === 'dark'}
+                  onClick={() => setP({ appearance: 'dark' })}
+                  className={`flex items-center justify-center gap-2 py-3.5 rounded-2xl border text-sm font-bold transition-all ${p.appearance === 'dark' ? 'ring-2 ring-[#8B5CF6] border-transparent' : 'border-white/[0.12]'}`}
+                  style={{ background: '#12071F', color: '#F5F0FF' }}
+                >
+                  <Moon className="h-5 w-5" /> Escuro
+                </button>
+              </div>
+              <p className="text-[11px] text-[#6B7689]">
+                Troca na hora em todas as telas, mantém a cor do tema e fica salvo neste aparelho.
+              </p>
+
+              <h3 className="text-sm font-semibold text-white pt-2">Papel de parede</h3>
               <div className="relative h-52 rounded-3xl overflow-hidden border border-white/[0.1] bg-[#0B0D12]">
                 {props.wallpaperImage ? (
                   <img

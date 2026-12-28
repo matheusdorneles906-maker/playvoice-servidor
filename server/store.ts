@@ -37,6 +37,8 @@ export interface PersistedState {
   ownerUserId?: string | null;
   // Bots opcionais: migração única que tira os bots automáticos antigos
   botsOptionalMigrated?: boolean;
+  // Perfis de exemplo sem conta removidos (Admin só lista contas reais)
+  demoProfilesRemoved?: boolean;
 }
 
 const DATA_DIR = process.env['DATA_DIR'] ? path.resolve(process.env['DATA_DIR']) : path.resolve('data');
@@ -156,55 +158,12 @@ function optionalBotCatalog(): ServerBot[] {
 
 function buildInitialState(): PersistedState {
   const now = Date.now();
-  const hostId = 'usr_host';
-  const anaId = 'usr_ana';
-  const rafaelId = 'usr_rafael';
-  const brunoId = 'usr_bruno';
-
-  const users: UserProfile[] = [
-    {
-      id: hostId,
-      name: 'Anfitrião do Squad',
-      handle: 'anfitriao',
-      avatarColor: '#4F7CFF',
-      status: 'online',
-      activity: 'Organizando o squad',
-      bio: 'Perfil de exemplo do PlayVoice.',
-      verified: false,
-      isOwner: false,
-      createdAt: now - 86400000 * 30,
-    },
-    {
-      id: anaId,
-      name: 'Ana Clara',
-      handle: 'anaclara',
-      avatarColor: '#22C55E',
-      status: 'offline',
-      activity: 'Valorant · Competitivo',
-    },
-    {
-      id: rafaelId,
-      name: 'Rafael',
-      handle: 'rafa',
-      avatarColor: '#F59E0B',
-      status: 'offline',
-      activity: 'Ouvindo no Spotify',
-    },
-    {
-      id: brunoId,
-      name: 'Bruno',
-      handle: 'brunox',
-      avatarColor: '#8B5CF6',
-      status: 'offline',
-      activity: 'Rocket League',
-    },
-  ];
+  // SEM perfis de exemplo: servidor novo nasce sem nenhum usuário.
+  // Só aparece gente de verdade, que criou conta no PlayVoice.
+  const users: UserProfile[] = [];
 
   // Server 1: Toca do Squad
   const s1Roles = createDefaultRoles();
-  const s1Founder = s1Roles[0].id;
-  const s1Admin = s1Roles[1].id;
-  const s1Squad = s1Roles[2].id;
   const s1Id = 'srv_squad';
 
   const s1Geral = 'ch_squad_geral';
@@ -219,7 +178,7 @@ function buildInitialState(): PersistedState {
     iconUrl: '',
     iconColor: '#4F7CFF',
     description: 'Ponto de encontro principal para jogar, trocar ideia e ouvir música juntos.',
-    ownerId: hostId,
+    ownerId: '', // sem dono até o criador reivindicar no Admin
     isPublic: true,
     createdAt: now - 86400000 * 12,
     roles: s1Roles,
@@ -264,17 +223,12 @@ function buildInitialState(): PersistedState {
         userLimit: 12,
       },
     ],
-    memberRoleIds: {
-      [hostId]: [s1Founder, s1Squad],
-      [anaId]: [s1Admin, s1Squad],
-      [rafaelId]: [s1Squad],
-      [brunoId]: [s1Squad],
-    },
+    memberRoleIds: {},
     invites: [
       {
         code: 'SQUAD26',
         serverId: s1Id,
-        createdBy: hostId,
+        createdBy: '',
         createdAt: now - 86400000 * 3,
         uses: 4,
       },
@@ -294,7 +248,7 @@ function buildInitialState(): PersistedState {
     iconUrl: '',
     iconColor: '#1DB954',
     description: 'Playlists compartilhadas, sessões noturnas e recomendações do Spotify.',
-    ownerId: hostId,
+    ownerId: '', // sem dono até o criador reivindicar no Admin
     isPublic: true,
     createdAt: now - 86400000 * 8,
     roles: s2Roles,
@@ -319,16 +273,12 @@ function buildInitialState(): PersistedState {
         position: 0,
       },
     ],
-    memberRoleIds: {
-      [hostId]: [s2Roles[0].id],
-      [rafaelId]: [s2Roles[1].id],
-      [anaId]: [s2Roles[2].id],
-    },
+    memberRoleIds: {},
     invites: [
       {
         code: 'BEATS99',
         serverId: s2Id,
-        createdBy: hostId,
+        createdBy: '',
         createdAt: now - 86400000 * 2,
         uses: 2,
       },
@@ -348,7 +298,7 @@ function buildInitialState(): PersistedState {
     iconUrl: '',
     iconColor: '#F59E0B',
     description: 'Servidor focado em ranqueadas, estratégias de mapa e sorteio de times.',
-    ownerId: hostId,
+    ownerId: '', // sem dono até o criador reivindicar no Admin
     isPublic: false,
     createdAt: now - 86400000 * 5,
     roles: s3Roles,
@@ -374,98 +324,19 @@ function buildInitialState(): PersistedState {
         userLimit: 5,
       },
     ],
-    memberRoleIds: {
-      [hostId]: [s3Roles[0].id],
-      [anaId]: [s3Roles[1].id],
-      [brunoId]: [s3Roles[2].id],
-    },
+    memberRoleIds: {},
     invites: [
       {
         code: 'ARENA05',
         serverId: s3Id,
-        createdBy: hostId,
+        createdBy: '',
         createdAt: now - 86400000,
         uses: 1,
       },
     ],
   };
 
-  const messagesByChannel: Record<string, ChatMessage[]> = {
-    [s1Geral]: [
-      {
-        id: makeId('msg'),
-        channelId: s1Geral,
-        serverId: s1Id,
-        authorId: hostId,
-        authorName: 'Anfitrião do Squad',
-        authorColor: '#4F7CFF',
-        content: '',
-        createdAt: now - 3600000 * 3,
-        pinned: true,
-        reactions: [{ emoji: '🔥', userIds: [hostId] }],
-        embed: {
-          kind: 'info',
-          title: 'Bem-vindo à Toca do Squad',
-          description:
-            'Entre em um canal de voz WebRTC na barra lateral ou abra o painel Ouvir Juntos para sincronizar músicas do Spotify.',
-          color: '#4F7CFF',
-          fields: [
-            { label: 'Código de convite', value: 'SQUAD26' },
-          ],
-        },
-      },
-      {
-        id: makeId('msg'),
-        channelId: s1Geral,
-        serverId: s1Id,
-        authorId: anaId,
-        authorName: 'Ana Clara',
-        authorColor: '#4F7CFF',
-        content: 'Pessoal, hoje às 21h fecha o time completo pra ranqueada? Já coloquei a playlist no Ouvir Juntos.',
-        createdAt: now - 1800000,
-        reactions: [{ emoji: '👍', userIds: [hostId, rafaelId] }],
-      },
-    ],
-    [s1Jogos]: [
-      {
-        id: makeId('msg'),
-        channelId: s1Jogos,
-        serverId: s1Id,
-        authorId: anaId,
-        authorName: 'Ana Clara',
-        authorColor: '#22C55E',
-        content: 'Quem fecha o time hoje às 21h? Confirma aqui pra gente montar a sala.',
-        createdAt: now - 2400000,
-        reactions: [],
-      },
-    ],
-    [s2Chat]: [
-      {
-        id: makeId('msg'),
-        channelId: s2Chat,
-        serverId: s2Id,
-        authorId: rafaelId,
-        authorName: 'Rafael',
-        authorColor: '#22C55E',
-        content: 'Deixei uma sessão lo-fi preparada no painel do Spotify. Quem conectar a conta pode buscar e dar play em tempo real.',
-        createdAt: now - 3000000,
-        reactions: [{ emoji: '🎧', userIds: [hostId] }],
-      },
-    ],
-    [s3Chat]: [
-      {
-        id: makeId('msg'),
-        channelId: s3Chat,
-        serverId: s3Id,
-        authorId: brunoId,
-        authorName: 'Bruno',
-        authorColor: '#22C55E',
-        content: 'Vamos sortear os confrontos da sala personalizada aqui antes do treino.',
-        createdAt: now - 900000,
-        reactions: [],
-      },
-    ],
-  };
+  const messagesByChannel: Record<string, ChatMessage[]> = {};
 
   const defaultTrack = {
     id: '4cOdK2wGLETKBW3PvgPWqT',
@@ -476,7 +347,7 @@ function buildInitialState(): PersistedState {
     coverUrl: '',
     spotifyUrl: 'https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT',
     spotifyUri: 'spotify:track:4cOdK2wGLETKBW3PvgPWqT',
-    addedBy: 'Matheus',
+    addedBy: 'PlayVoice',
   };
 
   const listeningByServer: Record<string, ListeningRoomState> = {
@@ -487,7 +358,7 @@ function buildInitialState(): PersistedState {
       isPlaying: false,
       positionMs: 0,
       updatedAt: now,
-      hostUserId: hostId,
+      hostUserId: null,
     },
     [s2Id]: {
       serverId: s2Id,
@@ -496,7 +367,7 @@ function buildInitialState(): PersistedState {
       isPlaying: false,
       positionMs: 0,
       updatedAt: now,
-      hostUserId: hostId,
+      hostUserId: null,
     },
     [s3Id]: {
       serverId: s3Id,
@@ -509,18 +380,7 @@ function buildInitialState(): PersistedState {
     },
   };
 
-  const notifications: NotificationItem[] = [
-    {
-      id: makeId('ntf'),
-      serverId: s1Id,
-      channelId: s1Geral,
-      kind: 'message',
-      title: 'Nova mensagem em #geral',
-      body: 'Ana Clara perguntou sobre a ranqueada das 21h.',
-      createdAt: now - 1800000,
-      readBy: [],
-    },
-  ];
+  const notifications: NotificationItem[] = [];
 
   return {
     servers: [server1, server2, server3],
@@ -530,7 +390,7 @@ function buildInitialState(): PersistedState {
     messagesByChannel,
     listeningByServer,
     notifications,
-    friendships: { [hostId]: [anaId, rafaelId], [anaId]: [hostId], [rafaelId]: [hostId] },
+    friendships: {},
     friendRequests: [],
     dmThreads: [],
     blockedByUser: {},
@@ -539,7 +399,124 @@ function buildInitialState(): PersistedState {
     channelPasswords: {},
     ownerUserId: null,
     botsOptionalMigrated: true,
+    demoProfilesRemoved: true,
   };
+}
+
+// Migração PERFIS DE EXEMPLO: remove perfis "sem conta" (seed/demo:
+// anfitriao, anaclara, rafa, brunox e qualquer outro sem conta cadastrada).
+// Conta de verdade NUNCA é apagada: quem tem conta fica, mesmo se o @
+// coincidir com um @ de exemplo. Servidores/canais/mensagens das pessoas
+// ficam; mensagens dos perfis demo saem para o chat não quebrar.
+function removeDemoProfiles(state: PersistedState): boolean {
+  const accountUserIds = new Set((state.accounts || []).map((a) => a.userId));
+  const demoUsers = (state.users || []).filter((u) => !accountUserIds.has(u.id));
+  if (demoUsers.length === 0) {
+    if (!state.demoProfilesRemoved) state.demoProfilesRemoved = true;
+    return false;
+  }
+  const demoIds = new Set(demoUsers.map((u) => u.id));
+  const demoNames = demoUsers.map((u) => u.name).filter(Boolean);
+  const realOwnerId =
+    state.ownerUserId && accountUserIds.has(state.ownerUserId) ? state.ownerUserId : null;
+  if (state.ownerUserId && demoIds.has(state.ownerUserId)) state.ownerUserId = null;
+
+  state.users = state.users.filter((u) => !demoIds.has(u.id));
+  state.sessions = (state.sessions || []).filter((x) => !demoIds.has(x.userId));
+
+  for (const srv of state.servers || []) {
+    for (const id of demoIds) delete srv.memberRoleIds?.[id];
+    if (Array.isArray(srv.bannedUserIds)) {
+      srv.bannedUserIds = srv.bannedUserIds.filter((id) => !demoIds.has(id));
+    }
+    for (const ch of srv.channels || []) {
+      if (Array.isArray(ch.allowedUserIds)) {
+        ch.allowedUserIds = ch.allowedUserIds.filter((id) => !demoIds.has(id));
+      }
+    }
+    for (const inv of srv.invites || []) {
+      if (demoIds.has(inv.createdBy)) inv.createdBy = realOwnerId || '';
+    }
+    if (demoIds.has(srv.ownerId)) {
+      // Servidor de exemplo passa para o criador de verdade (se já houver);
+      // sem criador ainda, fica sem dono até reivindicar no Admin.
+      srv.ownerId = realOwnerId || '';
+      if (realOwnerId) {
+        const founder = srv.roles?.[0];
+        const current = new Set(srv.memberRoleIds[realOwnerId] || []);
+        if (founder) current.add(founder.id);
+        srv.memberRoleIds[realOwnerId] = Array.from(current);
+      }
+    }
+  }
+
+  // Mensagens dos perfis demo saem; referências a elas são limpas
+  const removedMsgIds = new Set<string>();
+  const cleanMessages = (list: ChatMessage[] | undefined): ChatMessage[] =>
+    (list || []).filter((m) => {
+      if (demoIds.has(m.authorId)) {
+        removedMsgIds.add(m.id);
+        return false;
+      }
+      return true;
+    });
+  for (const channelId of Object.keys(state.messagesByChannel || {})) {
+    state.messagesByChannel[channelId] = cleanMessages(state.messagesByChannel[channelId]);
+  }
+  state.dmThreads = (state.dmThreads || []).filter(
+    (t) => !t.participantIds.some((id) => demoIds.has(id)),
+  );
+  const scrubMessage = (m: ChatMessage) => {
+    m.reactions = (m.reactions || []).map((r) => ({
+      ...r,
+      userIds: (r.userIds || []).filter((id) => !demoIds.has(id)),
+    }));
+    if (Array.isArray(m.mentions)) m.mentions = m.mentions.filter((id) => !demoIds.has(id));
+    if (m.replyToId && removedMsgIds.has(m.replyToId)) {
+      delete m.replyToId;
+      delete m.replyPreview;
+    }
+    for (const opt of m.embed?.poll?.options || []) {
+      opt.votes = (opt.votes || []).filter((id) => !demoIds.has(id));
+    }
+  };
+  for (const list of Object.values(state.messagesByChannel || {})) list.forEach(scrubMessage);
+  for (const t of state.dmThreads) t.messages.forEach(scrubMessage);
+
+  state.friendships = Object.fromEntries(
+    Object.entries(state.friendships || {})
+      .filter(([id]) => !demoIds.has(id))
+      .map(([id, list]) => [id, (list || []).filter((x) => !demoIds.has(x))]),
+  );
+  state.friendRequests = (state.friendRequests || []).filter(
+    (r) => !demoIds.has(r.fromUserId) && !demoIds.has(r.toUserId),
+  );
+  state.blockedByUser = Object.fromEntries(
+    Object.entries(state.blockedByUser || {})
+      .filter(([id]) => !demoIds.has(id))
+      .map(([id, list]) => [id, (list || []).filter((x) => !demoIds.has(x))]),
+  );
+  state.reports = (state.reports || []).filter(
+    (r) => !demoIds.has(r.reporterId) && !demoIds.has(r.targetUserId),
+  );
+  for (const id of demoIds) delete state.activityByUser?.[id];
+  state.notifications = (state.notifications || [])
+    .filter((n) => !(n.targetUserId && demoIds.has(n.targetUserId)))
+    .filter(
+      (n) =>
+        n.targetUserId ||
+        !demoNames.some((name) => (n.body || '').includes(name) || (n.title || '').includes(name)),
+    )
+    .map((n) => ({ ...n, readBy: (n.readBy || []).filter((id) => !demoIds.has(id)) }));
+  for (const room of Object.values(state.listeningByServer || {})) {
+    if (room.hostUserId && demoIds.has(room.hostUserId)) room.hostUserId = null;
+  }
+
+  state.demoProfilesRemoved = true;
+  console.log(
+    `[playvoice] perfis de exemplo sem conta removidos: ${demoUsers.map((u) => '@' + u.handle).join(', ')}`,
+  );
+  return true;
 }
 
 class PulsoStore {
@@ -567,16 +544,9 @@ class PulsoStore {
           if (!parsed.activityByUser) parsed.activityByUser = {};
           if (!parsed.channelPasswords) parsed.channelPasswords = {};
           if (parsed.ownerUserId === undefined) parsed.ownerUserId = null;
-          // Migração CRIADOR reivindicado: sem criador reivindicado, ninguém
-          // aparece como criador/verificado por seed ou regra antiga.
-          const seedHost = parsed.users.find((u) => u.id === 'usr_host');
-          if (seedHost && !parsed.accounts.some((a) => a.userId === 'usr_host')) {
-            seedHost.isOwner = false;
-            seedHost.verified = false;
-            if (seedHost.name === 'Matheus') seedHost.name = 'Anfitrião do Squad';
-            if (seedHost.handle === 'matheus') seedHost.handle = 'anfitriao';
-            if (seedHost.bio === 'Criador do PlayVoice. Bora jogar!') seedHost.bio = 'Perfil de exemplo do PlayVoice.';
-          }
+          // Migração PERFIS DE EXEMPLO: fora perfis sem conta (demo/seed).
+          // Contas reais (inclusive a do criador) ficam intactas.
+          const demoRemoved = removeDemoProfiles(parsed);
           for (const u of parsed.users) {
             u.isOwner = Boolean(parsed.ownerUserId) && u.id === parsed.ownerUserId;
           }
@@ -622,6 +592,7 @@ class PulsoStore {
           // Prune expired sessions on boot
           const now = Date.now();
           parsed.sessions = parsed.sessions.filter((s) => s.expiresAt > now);
+          if (demoRemoved) this.persistNow(parsed);
           return parsed;
         }
       }

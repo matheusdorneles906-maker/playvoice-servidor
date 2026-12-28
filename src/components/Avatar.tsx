@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import type { MemberStatus } from '../../shared/types';
 
+// Sem selo de verificado no PlayVoice: nem sobre a foto, nem ao lado do
+// nome. O selo azul só aparece no app PLAYVOICE ADMIN.
 interface AvatarProps {
   name: string;
   src?: string;

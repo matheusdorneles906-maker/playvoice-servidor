@@ -258,6 +258,7 @@ export function VoiceStage({
                       <div className="text-sm font-semibold text-white flex items-center justify-center gap-1.5">
                         {p.name} {isSelf ? '(você)' : ''}
                         {users.find((u) => u.id === p.userId)?.verified && <VerifiedBadge size={14} />}
+
                       </div>
                       <div className="text-xs text-[#8B95A7] flex items-center justify-center gap-1.5 mt-0.5">
                         {p.deafened ? (

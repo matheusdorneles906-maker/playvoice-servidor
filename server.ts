@@ -240,7 +240,7 @@ function getSnapshot(viewerId?: string): AppSnapshot {
   }
   return {
     servers: myServers.map(sanitizeServer),
-    users: store.state.users.map((u) => sanitizeUser(u, viewerId)),
+    users: store.state.users.filter((u) => hasRealAccount(u.id)).map((u) => sanitizeUser(u, viewerId)),
     messagesByChannel,
     voiceByChannel: getVoiceSnapshot(),
     listeningByServer,
@@ -248,7 +248,7 @@ function getSnapshot(viewerId?: string): AppSnapshot {
       .filter((n) => !n.targetUserId || n.targetUserId === viewerId)
       .slice(-80),
     onlineUserIds: getOnlineUserIds(),
-    friendIds: viewerId ? store.state.friendships[viewerId] || [] : [],
+    friendIds: viewerId ? (store.state.friendships[viewerId] || []).filter((id) => hasRealAccount(id)) : [],
     friendRequests: viewerId
       ? store.state.friendRequests.filter(
           (r) => r.toUserId === viewerId || r.fromUserId === viewerId,
@@ -456,6 +456,11 @@ function looksLikeImpersonation(name: string, handle: string): boolean {
     if (handleKey === word || handleKey.startsWith(word) || handleKey.endsWith(word)) return true;
   }
   return false;
+}
+// Só conta de verdade aparece: perfil sem conta cadastrada (exemplo/demo)
+// não entra em lista, busca, membros, amigos nem Admin.
+function hasRealAccount(userId: string): boolean {
+  return store.state.accounts.some((a) => a.userId === userId);
 }
 function isOwnerAccount(userId: string): boolean {
   return Boolean(store.state.ownerUserId) && store.state.ownerUserId === userId;
@@ -828,7 +833,7 @@ app.put('/api/spotify/player/volume', async (req, res) => {
 // ---------- Connectivity Health Check & Account Auth Routes ----------
 
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, app: 'playvoice', version: '2.0.2', serverTime: Date.now() });
+  res.json({ ok: true, app: 'playvoice', version: '2.0.3', serverTime: Date.now() });
 });
 
 app.post('/api/account/register', (req, res) => {
@@ -2015,7 +2020,7 @@ app.post('/api/friends/request', (req, res) => {
   }
   const raw = cleanText(req.body?.handleOrId, 40).replace(/^@/, '').toLowerCase();
   const target = store.state.users.find(
-    (u) => u.id === raw || u.handle.toLowerCase() === raw,
+    (u) => hasRealAccount(u.id) && (u.id === raw || u.handle.toLowerCase() === raw),
   );
   if (!target) {
     res.status(404).json({ error: 'Jogador não encontrado. Confira o @usuário.' });
@@ -2206,7 +2211,7 @@ app.post('/api/owner/claim', (req, res) => {
   // Verificado NÃO vem junto: ele se dá o selo depois, pelo Admin.
   // Servidores de exemplo passam para o criador de verdade
   for (const srv of store.state.servers) {
-    if (srv.ownerId === 'usr_host') {
+    if (srv.ownerId === 'usr_host' || srv.ownerId === '') {
       srv.ownerId = user.id;
       const founder = srv.roles[0];
       srv.memberRoleIds[user.id] = founder ? [founder.id] : [];
@@ -2242,6 +2247,7 @@ app.get('/api/owner/users', (req, res) => {
     for (const m of t.messages) messageCounts.set(m.authorId, (messageCounts.get(m.authorId) || 0) + 1);
   }
   const users = store.state.users
+    .filter((u) => hasRealAccount(u.id))
     .filter((u) => !q || normalizeNameKey(u.name).includes(q) || normalizeHandleKey(u.handle).includes(q.replace(/\s+/g, '')))
     .sort((a, b) => Number(isOwnerAccount(b.id)) - Number(isOwnerAccount(a.id)) || (a.createdAt || 0) - (b.createdAt || 0))
     .slice(0, 200)
@@ -2267,11 +2273,12 @@ app.post('/api/owner/verified', (req, res) => {
     res.status(403).json({ error: 'Só o criador do PlayVoice pode conceder o selo de verificado.' });
     return;
   }
-  const target =
-    store.state.users.find((u) => u.id === req.body?.userId) ||
-    store.state.users.find(
-      (u) => normalizeHandleKey(u.handle) === normalizeHandleKey(cleanText(req.body?.handle, 40)),
-    );
+  const target = store.state.users.find(
+    (u) =>
+      hasRealAccount(u.id) &&
+      (u.id === req.body?.userId ||
+        normalizeHandleKey(u.handle) === normalizeHandleKey(cleanText(req.body?.handle, 40))),
+  );
   if (!target) {
     res.status(404).json({ error: 'Jogador não encontrado.' });
     return;
@@ -2299,11 +2306,12 @@ function resolveOwnerTarget(req: express.Request): { user: UserProfile; target: 
   if (!user || !isOwnerAccount(user.id)) {
     return { error: 'Só o criador do PlayVoice pode fazer isso.', status: 403 };
   }
-  const target =
-    store.state.users.find((u) => u.id === req.body?.userId) ||
-    store.state.users.find(
-      (u) => normalizeHandleKey(u.handle) === normalizeHandleKey(cleanText(req.body?.handle, 40)),
-    );
+  const target = store.state.users.find(
+    (u) =>
+      hasRealAccount(u.id) &&
+      (u.id === req.body?.userId ||
+        normalizeHandleKey(u.handle) === normalizeHandleKey(cleanText(req.body?.handle, 40))),
+  );
   if (!target) return { error: 'Jogador não encontrado.', status: 404 };
   return { user, target };
 }

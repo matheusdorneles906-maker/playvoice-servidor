@@ -228,6 +228,7 @@ export function FriendsPanel(props: FriendsPanelProps) {
                   <div className="text-sm font-medium text-white flex items-center gap-1.5 truncate">
                     {from.name}
                     {from.verified && <VerifiedBadge size={14} />}
+
                   </div>
                   <div className="text-[11px] text-[#8B95A7]">@{from.handle} quer ser seu amigo</div>
                 </div>

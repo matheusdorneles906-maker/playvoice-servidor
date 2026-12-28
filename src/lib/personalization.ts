@@ -22,17 +22,18 @@ export interface ThemeDef {
   text: string;
   muted: string;
   light?: boolean;
+  lightBg: string; // fundo no modo claro, tingido pela cor do tema
 }
 
 export const THEMES: ThemeDef[] = [
-  { id: 'preto', label: 'Preto premium', accent: '#8B5CF6', accent2: '#22D3EE', bg: '#050508', surface: 'rgba(18,18,26,0.56)', surface2: 'rgba(28,28,40,0.66)', text: '#F4F4F8', muted: '#9CA3AF' },
-  { id: 'roxo', label: 'Roxo neon', accent: '#A855F7', accent2: '#EC4899', bg: '#12071F', surface: 'rgba(32,16,54,0.56)', surface2: 'rgba(44,24,72,0.66)', text: '#F5F0FF', muted: '#B8A6D9' },
-  { id: 'azul', label: 'Azul elétrico', accent: '#2E7CFF', accent2: '#22D3EE', bg: '#04101F', surface: 'rgba(10,28,50,0.56)', surface2: 'rgba(16,40,68,0.66)', text: '#EDF5FF', muted: '#93B4D8' },
-  { id: 'vermelho', label: 'Vermelho gamer', accent: '#EF2B3C', accent2: '#F97316', bg: '#170507', surface: 'rgba(42,12,16,0.56)', surface2: 'rgba(58,18,24,0.66)', text: '#FFF1F2', muted: '#D8A7AC' },
-  { id: 'verde', label: 'Verde neon', accent: '#22E07A', accent2: '#A3E635', bg: '#04150C', surface: 'rgba(10,38,24,0.56)', surface2: 'rgba(16,52,34,0.66)', text: '#ECFDF5', muted: '#93C8AC' },
-  { id: 'rosa', label: 'Rosa neon', accent: '#EC4899', accent2: '#A855F7', bg: '#1A0614', surface: 'rgba(50,14,38,0.56)', surface2: 'rgba(68,20,52,0.66)', text: '#FFF0F7', muted: '#D8A6C4' },
-  { id: 'branco', label: 'Branco moderno', accent: '#7C3AED', accent2: '#2563EB', bg: '#EEF0F6', surface: 'rgba(255,255,255,0.66)', surface2: 'rgba(255,255,255,0.92)', text: '#14141F', muted: '#5B6472', light: true },
-  { id: 'personalizado', label: 'Personalizado', accent: '#8B5CF6', accent2: '#22D3EE', bg: '#050508', surface: 'rgba(18,18,26,0.56)', surface2: 'rgba(28,28,40,0.66)', text: '#F4F4F8', muted: '#9CA3AF' },
+  { id: 'preto', label: 'Preto premium', accent: '#8B5CF6', accent2: '#22D3EE', bg: '#050508', surface: 'rgba(18,18,26,0.56)', surface2: 'rgba(28,28,40,0.66)', text: '#F4F4F8', muted: '#9CA3AF', lightBg: '#F4F4F7'  },
+  { id: 'roxo', label: 'Roxo neon', accent: '#A855F7', accent2: '#EC4899', bg: '#12071F', surface: 'rgba(32,16,54,0.56)', surface2: 'rgba(44,24,72,0.66)', text: '#F5F0FF', muted: '#B8A6D9', lightBg: '#F3EEFC'  },
+  { id: 'azul', label: 'Azul elétrico', accent: '#2E7CFF', accent2: '#22D3EE', bg: '#04101F', surface: 'rgba(10,28,50,0.56)', surface2: 'rgba(16,40,68,0.66)', text: '#EDF5FF', muted: '#93B4D8', lightBg: '#EAF2FE'  },
+  { id: 'vermelho', label: 'Vermelho gamer', accent: '#EF2B3C', accent2: '#F97316', bg: '#170507', surface: 'rgba(42,12,16,0.56)', surface2: 'rgba(58,18,24,0.66)', text: '#FFF1F2', muted: '#D8A7AC', lightBg: '#FDECEC'  },
+  { id: 'verde', label: 'Verde neon', accent: '#22E07A', accent2: '#A3E635', bg: '#04150C', surface: 'rgba(10,38,24,0.56)', surface2: 'rgba(16,52,34,0.66)', text: '#ECFDF5', muted: '#93C8AC', lightBg: '#E9FAF0'  },
+  { id: 'rosa', label: 'Rosa neon', accent: '#EC4899', accent2: '#A855F7', bg: '#1A0614', surface: 'rgba(50,14,38,0.56)', surface2: 'rgba(68,20,52,0.66)', text: '#FFF0F7', muted: '#D8A6C4', lightBg: '#FDEEF6'  },
+  { id: 'branco', label: 'Branco moderno', accent: '#7C3AED', accent2: '#2563EB', bg: '#EEF0F6', surface: 'rgba(255,255,255,0.66)', surface2: 'rgba(255,255,255,0.92)', text: '#14141F', muted: '#5B6472', light: true, lightBg: '#EEF0F6'  },
+  { id: 'personalizado', label: 'Personalizado', accent: '#8B5CF6', accent2: '#22D3EE', bg: '#050508', surface: 'rgba(18,18,26,0.56)', surface2: 'rgba(28,28,40,0.66)', text: '#F4F4F8', muted: '#9CA3AF', lightBg: '#F4F4F7'  },
 ];
 
 export interface WallpaperSettings {
@@ -60,6 +61,7 @@ export interface NotificationPrefs {
 }
 
 export interface Personalization {
+  appearance: 'dark' | 'light'; // fundo escuro ou claro (salvo no aparelho)
   themeId: ThemeId;
   customAccent: string;
   customAccent2: string;
@@ -78,6 +80,7 @@ export interface Personalization {
 }
 
 export const DEFAULT_PERSONALIZATION: Personalization = {
+  appearance: 'dark',
   themeId: 'roxo',
   customAccent: '#8B5CF6',
   customAccent2: '#22D3EE',
@@ -108,6 +111,10 @@ export function loadPersonalization(): Personalization {
     return {
       ...structuredClone(DEFAULT_PERSONALIZATION),
       ...parsed,
+      // Quem já usava o tema Branco moderno continua no claro
+      appearance: parsed.appearance === 'light' || parsed.appearance === 'dark'
+        ? parsed.appearance
+        : parsed.themeId === 'branco' ? 'light' : 'dark',
       wallpaper: { ...DEFAULT_PERSONALIZATION.wallpaper, ...(parsed.wallpaper || {}) },
       notifications: { ...DEFAULT_PERSONALIZATION.notifications, ...(parsed.notifications || {}) },
     };
@@ -126,8 +133,21 @@ export function savePersonalization(p: Personalization): void {
 
 export function resolveTheme(p: Personalization): ThemeDef {
   const base = THEMES.find((t) => t.id === p.themeId) || THEMES[0];
-  if (p.themeId !== 'personalizado') return base;
-  return { ...base, accent: p.customAccent, accent2: p.customAccent2, bg: p.customBg };
+  const themed = p.themeId === 'personalizado'
+    ? { ...base, accent: p.customAccent, accent2: p.customAccent2, bg: p.customBg }
+    : base;
+  if (p.appearance !== 'light') return { ...themed, light: false };
+  // Fundo CLARO: mantém as cores do tema, troca fundo/superfícies/texto
+  // por versões claras legíveis (texto escuro sobre fundo claro).
+  return {
+    ...themed,
+    bg: themed.lightBg,
+    surface: 'rgba(255,255,255,0.68)',
+    surface2: 'rgba(255,255,255,0.94)',
+    text: '#14141F',
+    muted: '#525B6B',
+    light: true,
+  };
 }
 
 export function applyPersonalization(p: Personalization): void {
@@ -142,6 +162,7 @@ export function applyPersonalization(p: Personalization): void {
   root.style.setProperty('--pv-muted', theme.muted);
   root.style.setProperty('--pv-font-scale', String(p.fontScale));
   root.dataset.pvTheme = p.themeId;
+  root.dataset.pvAppearance = p.appearance;
   root.dataset.pvLight = theme.light ? '1' : '0';
   root.dataset.pvContrast = p.highContrast ? '1' : '0';
   root.dataset.pvMotion = p.reduceMotion || p.batterySaver ? 'reduced' : 'full';

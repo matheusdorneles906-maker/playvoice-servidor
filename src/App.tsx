@@ -50,7 +50,6 @@ import { VoiceStage } from './components/VoiceStage';
 import { CallOverlay } from './components/CallOverlay';
 import { FriendsPanel } from './components/FriendsPanel';
 import { SettingsPanel, type ProfileSaveData } from './components/SettingsPanel';
-import { VerifiedBadge } from './components/VerifiedBadge';
 import { apiUrl, nativeBridge, wsUrl } from './lib/api';
 import {
   applyPersonalization,
