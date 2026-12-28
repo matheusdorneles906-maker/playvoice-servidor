@@ -7,6 +7,9 @@ import {
   MonitorUp,
   PhoneOff,
   SlidersHorizontal,
+  SwitchCamera,
+  Video,
+  VideoOff,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -45,11 +48,33 @@ interface VoiceStageProps {
   onToggleMute: () => void;
   onToggleDeafen: () => void;
   onToggleScreenShare: () => void;
+  cameraOn?: boolean;
+  facingMode?: 'user' | 'environment';
+  videoQuality?: 'eco' | 'normal';
+  localVideoStream?: MediaStream | null;
+  onToggleCamera?: () => void;
+  onFlipCamera?: () => void;
+  onVideoQuality?: (q: 'eco' | 'normal') => void;
+  // Criador invisível nesta sala (só ele vê este aviso)
+  hiddenInRoom?: boolean;
+  onAppear?: () => void;
+  onHideAgain?: () => void;
   onChangeNoiseSuppression: (v: boolean) => void;
   onChangePushToTalk: (v: boolean) => void;
   onChangeInputDevice: (id: string) => void;
   onSetPeerVolume: (peerId: string, volume: number) => void;
   onMuteMember: (targetUserId: string) => void;
+}
+
+export function VideoTile({ stream, label, mirror = false }: { stream: MediaStream; label: string; mirror?: boolean }) {
+  const ref = useRef<HTMLVideoElement | null>(null);
+  useEffect(() => { if (ref.current) ref.current.srcObject = stream; }, [stream]);
+  return (
+    <div className="relative w-full aspect-[4/3] rounded-xl overflow-hidden bg-black">
+      <video ref={ref} autoPlay playsInline muted className="w-full h-full object-cover" style={mirror ? { transform: 'scaleX(-1)' } : undefined} />
+      <div className="absolute bottom-2 left-2 px-2 py-0.5 rounded-md bg-black/70 text-[11px] text-white font-medium">{label}</div>
+    </div>
+  );
 }
 
 function VideoSurface({ stream, label }: { stream: MediaStream; label: string }) {
@@ -104,9 +129,27 @@ export function VoiceStage({
   onChangeInputDevice,
   onSetPeerVolume,
   onMuteMember,
+  cameraOn = false,
+  facingMode = 'user',
+  videoQuality = 'normal',
+  localVideoStream = null,
+  onToggleCamera,
+  onFlipCamera,
+  onVideoQuality,
+  hiddenInRoom = false,
+  onAppear,
+  onHideAgain,
 }: VoiceStageProps) {
   const [showAudioSettings, setShowAudioSettings] = useState(false);
-  const activeScreen = remoteScreens[0] || (localScreenStream ? { userId: currentUserId, stream: localScreenStream } : null);
+  const screenSharer = participants.find((x) => x.screenSharing);
+  const activeScreen =
+    screenSharing && localScreenStream
+      ? { userId: currentUserId, stream: localScreenStream }
+      : screenSharer
+        ? screenSharer.userId === currentUserId
+          ? localScreenStream ? { userId: currentUserId, stream: localScreenStream } : null
+          : remoteScreens.find((x) => x.userId === screenSharer.userId) || null
+        : null;
   const activeScreenOwner = activeScreen
     ? participants.find((p) => p.userId === activeScreen.userId)?.name || 'Você'
     : '';
@@ -133,11 +176,34 @@ export function VoiceStage({
               className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#1C212C] border border-white/[0.08] text-xs font-medium text-[#E6E9F0] hover:bg-[#232936] transition-colors whitespace-nowrap shrink-0"
             >
               <SlidersHorizontal className="h-3.5 w-3.5" />
-              <span>Áudio</span>
+              <span>Áudio e vídeo</span>
             </button>
           )}
         </div>
 
+        {isConnectedHere && hiddenInRoom && (
+          <div className="rounded-xl bg-zinc-100/15 border border-zinc-300/40 px-4 py-3 flex flex-wrap items-center gap-3">
+            <span className="text-sm font-semibold text-zinc-200">
+              👻 Você está invisível nesta sala — ninguém vê você aqui. Seu microfone entrou mutado.
+            </span>
+            <span className="flex gap-2 ml-auto">
+              <button
+                type="button"
+                onClick={onAppear}
+                className="px-3.5 py-1.5 rounded-lg bg-zinc-100 hover:bg-zinc-300 text-white text-xs font-bold"
+              >
+                👑 Aparecer na sala
+              </button>
+              <button
+                type="button"
+                onClick={onLeave}
+                className="px-3.5 py-1.5 rounded-lg bg-white/[0.08] hover:bg-white/[0.14] text-white text-xs font-semibold"
+              >
+                Sair invisível
+              </button>
+            </span>
+          </div>
+        )}
         {/* Audio settings drawer */}
         {isConnectedHere && showAudioSettings && (
           <div className="rounded-xl bg-[#1C212C] border border-white/[0.08] p-4 grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -146,7 +212,7 @@ export function VoiceStage({
               <select
                 value={selectedInputId}
                 onChange={(e) => onChangeInputDevice(e.target.value)}
-                className="w-full bg-[#11141B] border border-white/[0.1] rounded-lg px-2.5 py-2 text-xs text-white focus:outline-none focus:border-[#4F7CFF]"
+                className="w-full bg-[#11141B] border border-white/[0.1] rounded-lg px-2.5 py-2 text-xs text-white focus:outline-none focus:border-[#71717A]"
               >
                 <option value="">Padrão do sistema</option>
                 {audioInputs.map((d, idx) => (
@@ -162,7 +228,7 @@ export function VoiceStage({
               <select
                 value={selectedOutputId}
                 onChange={(e) => onChangeOutputDevice?.(e.target.value)}
-                className="w-full bg-[#11141B] border border-white/[0.1] rounded-lg px-2.5 py-2 text-xs text-white focus:outline-none focus:border-[#4F7CFF]"
+                className="w-full bg-[#11141B] border border-white/[0.1] rounded-lg px-2.5 py-2 text-xs text-white focus:outline-none focus:border-[#71717A]"
               >
                 <option value="">Padrão do aparelho</option>
                 {audioOutputs.map((d, idx) => (
@@ -177,7 +243,7 @@ export function VoiceStage({
             </label>
             <label className="block space-y-1.5">
               <span className="text-xs font-medium text-[#94A3B8]">Volume geral · {Math.round(masterVolume * 100)}%</span>
-              <input type="range" min={0} max={1} step={0.05} value={masterVolume} onChange={(e) => onMasterVolume?.(Number(e.target.value))} className="w-full accent-[#4F7CFF]" />
+              <input type="range" min={0} max={1} step={0.05} value={masterVolume} onChange={(e) => onMasterVolume?.(Number(e.target.value))} className="w-full accent-[#71717A]" />
             </label>
             <label className="flex items-center justify-between gap-3 bg-[#11141B] border border-white/[0.06] rounded-lg px-3 py-2 cursor-pointer">
               <div>
@@ -188,7 +254,7 @@ export function VoiceStage({
                 type="checkbox"
                 checked={noiseSuppression}
                 onChange={(e) => onChangeNoiseSuppression(e.target.checked)}
-                className="h-4 w-4 accent-[#4F7CFF]"
+                className="h-4 w-4 accent-[#71717A]"
               />
             </label>
 
@@ -201,8 +267,19 @@ export function VoiceStage({
                 type="checkbox"
                 checked={pushToTalk}
                 onChange={(e) => onChangePushToTalk(e.target.checked)}
-                className="h-4 w-4 accent-[#4F7CFF]"
+                className="h-4 w-4 accent-[#71717A]"
               />
+            </label>
+            <label className="block space-y-1.5">
+              <span className="text-xs font-medium text-[#94A3B8]">Qualidade do vídeo</span>
+              <select
+                value={videoQuality}
+                onChange={(e) => onVideoQuality?.(e.target.value as 'eco' | 'normal')}
+                className="w-full bg-[#11141B] border border-white/[0.1] rounded-lg px-2.5 py-2 text-xs text-white focus:outline-none focus:border-[#71717A]"
+              >
+                <option value="eco">Econômica (gasta menos internet)</option>
+                <option value="normal">Normal (imagem mais bonita)</option>
+              </select>
             </label>
           </div>
         )}
@@ -213,7 +290,7 @@ export function VoiceStage({
         {/* Participants Grid */}
         {participants.length === 0 ? (
           <div className="flex-1 flex flex-col items-center justify-center text-center py-12 gap-4">
-            <div className="h-16 w-16 rounded-2xl bg-[#1C212C] border border-white/[0.08] flex items-center justify-center text-[#4F7CFF]">
+            <div className="h-16 w-16 rounded-2xl bg-[#1C212C] border border-white/[0.08] flex items-center justify-center text-[#71717A]">
               <Volume2 className="h-7 w-7" />
             </div>
             <div className="space-y-1 max-w-sm">
@@ -227,7 +304,7 @@ export function VoiceStage({
             <button
               type="button"
               onClick={onJoin}
-              className="px-5 py-2.5 rounded-lg bg-[#4F7CFF] hover:bg-[#628BFF] text-white text-sm font-medium transition-colors"
+              className="px-5 py-2.5 rounded-lg bg-[#71717A] hover:bg-[#628BFF] text-white text-sm font-medium transition-colors"
             >
               Entrar na chamada
             </button>
@@ -240,13 +317,22 @@ export function VoiceStage({
               return (
                 <div
                   key={p.userId}
-                  className={`rounded-xl p-5 bg-[#1C212C] border transition-colors flex flex-col items-center justify-between gap-4 min-h-[196px] ${
+                  className={`rounded-[24px] p-5 bg-[#1C212C] border transition-all flex flex-col items-center justify-between gap-4 min-h-[196px] shadow-[0_14px_36px_rgba(0,0,0,0.28)] ${
                     p.speaking
                       ? 'border-emerald-400/70 bg-[#1B2523]'
                       : 'border-white/[0.06]'
                   }`}
                 >
-                  <div className="flex-1 flex flex-col items-center justify-center gap-3">
+                  <div className="flex-1 w-full flex flex-col items-center justify-center gap-3">
+                    {(() => {
+                      const vStream = isSelf
+                        ? cameraOn ? localVideoStream : null
+                        : p.cameraOn ? remoteScreens.find((x) => x.userId === p.userId)?.stream : null;
+                      return vStream ? (
+                        <VideoTile stream={vStream} label={isSelf ? 'Você 📹' : `${p.name} 📹`} mirror={isSelf && facingMode === 'user'} />
+                      ) : null;
+                    })()}
+                    {!(isSelf ? cameraOn : p.cameraOn) && (
                     <Avatar
                       name={p.name}
                       src={p.avatarUrl}
@@ -254,6 +340,7 @@ export function VoiceStage({
                       size="xl"
                       speaking={p.speaking}
                     />
+                    )}
                     <div className="text-center">
                       <div className="text-sm font-semibold text-white flex items-center justify-center gap-1.5">
                         {p.name} {isSelf ? '(você)' : ''}
@@ -261,7 +348,11 @@ export function VoiceStage({
 
                       </div>
                       <div className="text-xs text-[#8B95A7] flex items-center justify-center gap-1.5 mt-0.5">
-                        {p.deafened ? (
+                        {p.screenSharing || (isSelf && screenSharing) ? (
+                          <span className="text-zinc-300 font-semibold">🖥️ Compartilhando a tela</span>
+                        ) : p.cameraOn ? (
+                          <span className="text-emerald-400 font-semibold">📹 Câmera ligada</span>
+                        ) : p.deafened ? (
                           <>
                             <HeadphoneOff className="h-3.5 w-3.5 text-rose-400" />
                             <span>Ensurdecido</span>
@@ -303,7 +394,7 @@ export function VoiceStage({
                         value={Math.min(1, vol)}
                         onChange={(e) => onSetPeerVolume(p.userId, Number(e.target.value))}
                         aria-label={`Volume de ${p.name}`}
-                        className="flex-1 accent-[#4F7CFF] h-1"
+                        className="flex-1 accent-[#71717A] h-1"
                       />
                       <button
                         type="button"
@@ -333,7 +424,7 @@ export function VoiceStage({
       </div>
 
       {/* Bottom Voice Controls Dock */}
-      <div className="px-4 sm:px-6 py-4 border-t border-white/[0.06] bg-[#0F1219] flex flex-wrap items-center justify-center gap-3 shrink-0">
+      <div className="mx-3 sm:mx-6 mb-3 px-4 py-3 rounded-[28px] pv-glass flex flex-wrap items-center justify-center gap-3 shrink-0">
         {!isConnectedHere ? (
           <button
             type="button"
@@ -373,11 +464,33 @@ export function VoiceStage({
 
             <button
               type="button"
+              onClick={onToggleCamera}
+              title={cameraOn ? 'Desligar câmera' : 'Ligar câmera (chamada de vídeo)'}
+              aria-label={cameraOn ? 'Desligar câmera' : 'Ligar câmera'}
+              className={`h-11 w-11 rounded-full flex items-center justify-center transition-colors ${
+                cameraOn ? 'bg-emerald-500 text-white hover:bg-emerald-600' : 'bg-[#1C212C] text-white hover:bg-[#283041]'
+              }`}
+            >
+              {cameraOn ? <Video className="h-5 w-5" /> : <VideoOff className="h-5 w-5" />}
+            </button>
+            {cameraOn && (
+              <button
+                type="button"
+                onClick={onFlipCamera}
+                title="Virar câmera (frontal/traseira)"
+                aria-label="Virar câmera"
+                className="h-11 w-11 rounded-full flex items-center justify-center bg-[#1C212C] text-white hover:bg-[#283041] transition-colors"
+              >
+                <SwitchCamera className="h-5 w-5" />
+              </button>
+            )}
+            <button
+              type="button"
               onClick={onToggleScreenShare}
               title={screenSharing ? 'Parar compartilhamento de tela' : 'Compartilhar tela'}
               className={`h-11 w-11 rounded-full flex items-center justify-center transition-colors ${
                 screenSharing
-                  ? 'bg-[#4F7CFF] text-white hover:bg-[#628BFF]'
+                  ? 'bg-[#71717A] text-white hover:bg-[#628BFF]'
                   : 'bg-[#1C212C] text-white hover:bg-[#283041]'
               }`}
             >

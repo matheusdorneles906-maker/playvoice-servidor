@@ -1,4 +1,4 @@
-// Endereço do servidor PlayVoice embutido no APK (nunca exibido na tela).
+// Endereço do servidor RS Discord embutido no APK (nunca exibido na tela).
 // No navegador servido pelo próprio servidor, usa caminhos relativos.
 // No APK (origem local segura https://localhost, sem porta), chama o servidor online.
 const EMBEDDED_SERVER = 'https://playvoice-ths.onrender.com';

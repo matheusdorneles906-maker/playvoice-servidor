@@ -22,7 +22,7 @@ import type {
   UserProfile,
 } from '../../shared/types';
 import { Avatar } from './Avatar';
-import { VerifiedBadge } from './VerifiedBadge';
+import { AdminBadge, OwnerBadge, VerifiedBadge } from './VerifiedBadge';
 import { fileToResizedDataUrl } from '../lib/personalization';
 
 interface ChatViewProps {
@@ -172,7 +172,7 @@ export function ChatView({
         return (
           <span
             key={idx}
-            className="text-[#88A7FF] bg-[#4F7CFF]/15 px-1 rounded font-medium"
+            className="text-[#D4D4D8] bg-[#71717A]/15 px-1 rounded font-medium"
           >
             {part}
           </span>
@@ -225,7 +225,7 @@ export function ChatView({
       <div className="flex-1 overflow-y-auto px-3 sm:px-5 py-5 space-y-1">
         {visibleMessages.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center text-center py-12 gap-3">
-            <div className="h-14 w-14 rounded-2xl bg-[#1C212C] flex items-center justify-center text-[#4F7CFF]">
+            <div className="h-14 w-14 rounded-2xl bg-[#1C212C] flex items-center justify-center text-[#71717A]">
               <Hash className="h-6 w-6" />
             </div>
             <div>
@@ -258,7 +258,7 @@ export function ChatView({
                 key={msg.id}
                 className={`group relative px-2.5 rounded-lg transition-colors hover:bg-white/[0.025] ${
                   grouped ? 'py-0.5' : 'pt-2.5 pb-1 mt-1'
-                } ${isMentioned ? 'bg-[#4F7CFF]/[0.07]' : ''}`}
+                } ${isMentioned ? 'bg-[#71717A]/[0.07]' : ''}`}
               >
                 {/* Reply reference */}
                 {msg.replyPreview && (
@@ -293,17 +293,20 @@ export function ChatView({
                     {!grouped && (
                       <div className="flex items-baseline gap-2 mb-0.5">
                         <span
-                          className="text-sm font-semibold"
+                          className="text-sm font-semibold pv-author-name"
                           style={{ color: msg.authorColor || '#E6E9F0' }}
                         >
                           {msg.authorName}
                           {users.find((u) => u.id === msg.authorId)?.verified && (
                             <VerifiedBadge size={14} />
                           )}
+                          {users.find((u) => u.id === msg.authorId)?.isOwner && <OwnerBadge />}
+                          {users.find((u) => u.id === msg.authorId)?.isAdmin &&
+                            !users.find((u) => u.id === msg.authorId)?.isOwner && <AdminBadge />}
 
                         </span>
                         {msg.isBot && (
-                          <span className="text-[10px] font-mono font-semibold text-[#4F7CFF]">
+                          <span className="text-[10px] font-mono font-semibold text-[#71717A]">
                             BOT
                           </span>
                         )}
@@ -335,7 +338,7 @@ export function ChatView({
                             }
                           }}
                           autoFocus
-                          className="w-full bg-[#0F1219] border border-[#4F7CFF] rounded-md px-3 py-1.5 text-sm text-white focus:outline-none"
+                          className="w-full bg-[#0F1219] border border-[#71717A] rounded-md px-3 py-1.5 text-sm text-white focus:outline-none"
                         />
                         <div className="flex items-center gap-2 text-xs">
                           <button
@@ -344,7 +347,7 @@ export function ChatView({
                               if (editDraft.trim()) onEditMessage(msg.id, editDraft.trim());
                               setEditingId(null);
                             }}
-                            className="text-[#4F7CFF] hover:underline font-medium"
+                            className="text-[#71717A] hover:underline font-medium"
                           >
                             Salvar
                           </button>
@@ -359,7 +362,11 @@ export function ChatView({
                       </div>
                     ) : (
                       msg.content && (
-                        <p className="text-[14.5px] leading-relaxed text-[#DDE2EC] break-words whitespace-pre-wrap">
+                        <p
+                          className={`pv-bubble text-[14.5px] leading-relaxed text-[#DDE2EC] break-words whitespace-pre-wrap ${
+                            msg.authorId === currentUser.id ? 'pv-bubble-own' : ''
+                          }`}
+                        >
                           {renderMessageContent(msg.content)}
                         </p>
                       )
@@ -446,17 +453,17 @@ export function ChatView({
                                     onClick={() => onVotePoll(msg.id, opt.id)}
                                     className={`relative w-full text-left rounded-lg overflow-hidden border px-3 py-2 text-xs transition-colors ${
                                       voted
-                                        ? 'border-[#4F7CFF] text-white'
+                                        ? 'border-[#71717A] text-white'
                                         : 'border-white/[0.08] text-[#C8CFDC] hover:border-white/[0.18]'
                                     }`}
                                   >
                                     <div
-                                      className="absolute inset-y-0 left-0 bg-[#4F7CFF]/20 transition-all duration-200"
+                                      className="absolute inset-y-0 left-0 bg-[#71717A]/20 transition-all duration-200"
                                       style={{ width: `${pct}%` }}
                                     />
                                     <div className="relative flex items-center justify-between gap-2">
                                       <span className="flex items-center gap-1.5 font-medium">
-                                        {voted && <Check className="h-3.5 w-3.5 text-[#4F7CFF]" />}
+                                        {voted && <Check className="h-3.5 w-3.5 text-[#71717A]" />}
                                         {opt.label}
                                       </span>
                                       <span className="font-mono tabular-nums text-[#94A3B8]">
@@ -484,7 +491,7 @@ export function ChatView({
                               onClick={() => onReact(msg.id, r.emoji)}
                               className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-mono tabular-nums border transition-colors ${
                                 mine
-                                  ? 'bg-[#4F7CFF]/15 border-[#4F7CFF]/50 text-white'
+                                  ? 'bg-[#71717A]/15 border-[#71717A]/50 text-white'
                                   : 'bg-[#1C212C] border-white/[0.06] text-[#94A3B8] hover:border-white/[0.18]'
                               }`}
                             >
@@ -689,7 +696,7 @@ export function ChatView({
         )}
 
         <div
-          className={`flex items-end gap-2 bg-[#1C212C] border border-white/[0.08] focus-within:border-[#4F7CFF]/60 px-3.5 py-2.5 ${
+          className={`flex items-end gap-2 bg-[#1C212C] border border-white/[0.08] focus-within:border-[#71717A]/60 px-3.5 py-2.5 ${
             replyTo ? 'rounded-b-xl' : 'rounded-xl'
           }`}
         >
@@ -761,7 +768,7 @@ export function ChatView({
             onClick={handleSubmit}
             disabled={!draft.trim() || !canSend}
             title="Enviar mensagem"
-            className="p-2 rounded-lg bg-[#4F7CFF] hover:bg-[#628BFF] disabled:opacity-35 disabled:cursor-not-allowed text-white transition-colors shrink-0"
+            className="p-2 rounded-lg bg-[#71717A] hover:bg-[#628BFF] disabled:opacity-35 disabled:cursor-not-allowed text-white transition-colors shrink-0"
           >
             <Send className="h-4 w-4" />
           </button>

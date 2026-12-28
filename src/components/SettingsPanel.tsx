@@ -82,7 +82,7 @@ function Toggle({
         {hint && <span className="block text-[11px] text-[#8B95A7] mt-0.5">{hint}</span>}
       </span>
       <span
-        className={`relative h-6 w-11 rounded-full shrink-0 transition-colors ${value ? 'bg-[#4F7CFF]' : 'bg-white/[0.14]'}`}
+        className={`relative h-6 w-11 rounded-full shrink-0 transition-colors ${value ? 'bg-[#71717A]' : 'bg-white/[0.14]'}`}
       >
         <span
           className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${value ? 'left-[22px]' : 'left-0.5'}`}
@@ -125,14 +125,14 @@ function Slider({
         step={step}
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
-        className="w-full accent-[#4F7CFF]"
+        className="w-full accent-[#71717A]"
       />
     </label>
   );
 }
 
 const inputCls =
-  'w-full bg-[#11141B] border border-white/[0.1] rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-[#6B7689] focus:outline-none focus:border-[#4F7CFF]';
+  'w-full bg-[#11141B] border border-white/[0.1] rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-[#6B7689] focus:outline-none focus:border-[#71717A]';
 
 export function SettingsPanel(props: SettingsPanelProps) {
   const { user, email, token, personalization: p, onPersonalization, onToast } = props;
@@ -272,7 +272,7 @@ export function SettingsPanel(props: SettingsPanelProps) {
               type="button"
               onClick={() => setTab(id)}
               className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium whitespace-nowrap transition-colors ${
-                tab === id ? 'bg-[#4F7CFF] text-white' : 'bg-[#1C212C] text-[#94A3B8] hover:text-white'
+                tab === id ? 'bg-[#71717A] text-white' : 'bg-[#1C212C] text-[#94A3B8] hover:text-white'
               }`}
             >
               <Icon className="h-3.5 w-3.5" />
@@ -290,7 +290,7 @@ export function SettingsPanel(props: SettingsPanelProps) {
                   style={{
                     background: bannerPreview && !removeBanner
                       ? undefined
-                      : `linear-gradient(120deg, ${user.bannerColor || '#8B5CF6'}, #EC4899)`,
+                      : `linear-gradient(120deg, ${user.bannerColor || '#3F3F46'}, #D4D4D8)`,
                   }}
                   title="Toque para colocar foto de capa da galeria"
                 >
@@ -334,7 +334,7 @@ export function SettingsPanel(props: SettingsPanelProps) {
                     <div className="text-xs text-[#8B95A7] truncate">
                       @{handle}
                       {stats?.joinedAt
-                        ? ` · no PlayVoice desde ${new Date(stats.joinedAt).toLocaleDateString('pt-BR')}`
+                        ? ` · no RS Discord desde ${new Date(stats.joinedAt).toLocaleDateString('pt-BR')}`
                         : ''}
                     </div>
                     {bio && <div className="text-xs text-[#C8CFDC] mt-0.5 line-clamp-2">{bio}</div>}
@@ -417,7 +417,7 @@ export function SettingsPanel(props: SettingsPanelProps) {
                   setSaving(false);
                   if (ok) onToast('Perfil atualizado!', 'success');
                 }}
-                className="w-full py-3 rounded-2xl bg-[#4F7CFF] hover:opacity-90 disabled:opacity-50 text-white text-sm font-semibold"
+                className="w-full py-3 rounded-2xl bg-[#71717A] hover:opacity-90 disabled:opacity-50 text-white text-sm font-semibold"
               >
                 {saving ? 'Salvando…' : 'Salvar perfil'}
               </button>
@@ -434,7 +434,7 @@ export function SettingsPanel(props: SettingsPanelProps) {
                   role="radio"
                   aria-checked={p.appearance === 'light'}
                   onClick={() => setP({ appearance: 'light' })}
-                  className={`flex items-center justify-center gap-2 py-3.5 rounded-2xl border text-sm font-bold transition-all ${p.appearance === 'light' ? 'ring-2 ring-[#8B5CF6] border-transparent' : 'border-white/[0.12]'}`}
+                  className={`flex items-center justify-center gap-2 py-3.5 rounded-2xl border text-sm font-bold transition-all ${p.appearance === 'light' ? 'ring-2 ring-[#3F3F46] border-transparent' : 'border-white/[0.12]'}`}
                   style={{ background: '#F5F6FA', color: '#14141F' }}
                 >
                   <Sun className="h-5 w-5" /> Claro
@@ -444,8 +444,8 @@ export function SettingsPanel(props: SettingsPanelProps) {
                   role="radio"
                   aria-checked={p.appearance === 'dark'}
                   onClick={() => setP({ appearance: 'dark' })}
-                  className={`flex items-center justify-center gap-2 py-3.5 rounded-2xl border text-sm font-bold transition-all ${p.appearance === 'dark' ? 'ring-2 ring-[#8B5CF6] border-transparent' : 'border-white/[0.12]'}`}
-                  style={{ background: '#12071F', color: '#F5F0FF' }}
+                  className={`flex items-center justify-center gap-2 py-3.5 rounded-2xl border text-sm font-bold transition-all ${p.appearance === 'dark' ? 'ring-2 ring-[#3F3F46] border-transparent' : 'border-white/[0.12]'}`}
+                  style={{ background: '#050505', color: '#FAFAFA' }}
                 >
                   <Moon className="h-5 w-5" /> Escuro
                 </button>
@@ -478,7 +478,7 @@ export function SettingsPanel(props: SettingsPanelProps) {
                   Prévia ao vivo do fundo
                 </div>
               </div>
-              <label className="w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl bg-[#4F7CFF] text-white text-sm font-bold cursor-pointer">
+              <label className="w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl bg-[#71717A] text-white text-sm font-bold cursor-pointer">
                 <ImagePlus className="h-5 w-5" /> ESCOLHER FOTO DA GALERIA
                 <input
                   type="file"
@@ -582,7 +582,7 @@ export function SettingsPanel(props: SettingsPanelProps) {
                   );
                   (window as any).PlayVoiceNative?.requestNotificationPermission?.();
                 }}
-                className="w-full py-3 rounded-2xl bg-[#4F7CFF] text-white text-sm font-semibold"
+                className="w-full py-3 rounded-2xl bg-[#71717A] text-white text-sm font-semibold"
               >
                 Ativar notificações do aparelho
               </button>
@@ -610,7 +610,7 @@ export function SettingsPanel(props: SettingsPanelProps) {
                   <span className="text-sm font-medium text-white flex items-center gap-2">
                     <Mic className="h-4 w-4" /> Testar microfone
                   </span>
-                  <button type="button" onClick={testMic} className="px-3.5 py-1.5 rounded-lg bg-[#4F7CFF] text-white text-xs font-semibold">
+                  <button type="button" onClick={testMic} className="px-3.5 py-1.5 rounded-lg bg-[#71717A] text-white text-xs font-semibold">
                     {micLevel !== null ? 'Parar teste' : 'Começar'}
                   </button>
                 </div>
@@ -661,7 +661,7 @@ export function SettingsPanel(props: SettingsPanelProps) {
                     onToast(data.error || 'Não foi possível trocar a senha.', 'error');
                   }
                 }}
-                className="w-full py-2.5 rounded-xl bg-[#4F7CFF] text-white text-sm font-semibold"
+                className="w-full py-2.5 rounded-xl bg-[#71717A] text-white text-sm font-semibold"
               >
                 Alterar senha
               </button>
@@ -701,7 +701,7 @@ export function SettingsPanel(props: SettingsPanelProps) {
                     setGeneratingCode(false);
                   }
                 }}
-                className="w-full py-4 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-[#1A1205] text-base font-bold"
+                className="w-full py-4 rounded-xl bg-zinc-300 hover:bg-zinc-200 disabled:opacity-50 text-[#1A1205] text-base font-bold"
               >
                 {generatingCode ? 'Gerando…' : hasRecoveryCode ? 'Gerar código novo' : 'Gerar meu código de recuperação'}
               </button>

@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { Globe, Hash, ImagePlus, Lock, Volume2, X } from 'lucide-react';
-import type { MemberStatus, PublicServerSummary, UserProfile } from '../../shared/types';
+import type { PublicServerSummary, UserProfile } from '../../shared/types';
 import { fileToResizedDataUrl } from '../lib/personalization';
 import { VerifiedBadge } from './VerifiedBadge';
 
-const PALETTE = ['#4F7CFF', '#22C55E', '#F59E0B', '#EF4444', '#8B5CF6', '#14B8A6'];
+const PALETTE = ['#3F3F46', '#52525B', '#71717A', '#27272A', '#18181B', '#A1A1AA'];
 
 export function CreateOrJoinServerModal({
   onClose,
@@ -93,14 +93,14 @@ export function CreateOrJoinServerModal({
               placeholder="Nome do servidor (ex.: Noite do Squad)"
               required
               autoFocus
-              className="w-full bg-[#11141B] border border-white/[0.1] rounded-lg px-3.5 py-2.5 text-sm text-white placeholder-[#6B7689] focus:outline-none focus:border-[#4F7CFF]"
+              className="w-full bg-[#11141B] border border-white/[0.1] rounded-lg px-3.5 py-2.5 text-sm text-white placeholder-[#6B7689] focus:outline-none focus:border-[#71717A]"
             />
             <input
               type="text"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Descrição rápida (opcional)"
-              className="w-full bg-[#11141B] border border-white/[0.1] rounded-lg px-3.5 py-2.5 text-sm text-white placeholder-[#6B7689] focus:outline-none focus:border-[#4F7CFF]"
+              className="w-full bg-[#11141B] border border-white/[0.1] rounded-lg px-3.5 py-2.5 text-sm text-white placeholder-[#6B7689] focus:outline-none focus:border-[#71717A]"
             />
             <div className="flex items-center gap-2 pt-1">
               {PALETTE.map((c) => (
@@ -131,7 +131,7 @@ export function CreateOrJoinServerModal({
               <button
                 type="button"
                 onClick={() => setIsPublic(false)}
-                className={`flex items-center gap-2 p-3 rounded-xl border text-left ${!isPublic ? 'border-[#4F7CFF] bg-[#4F7CFF]/10 text-white' : 'border-white/[0.08] text-[#94A3B8]'}`}
+                className={`flex items-center gap-2 p-3 rounded-xl border text-left ${!isPublic ? 'border-[#71717A] bg-[#71717A]/10 text-white' : 'border-white/[0.08] text-[#94A3B8]'}`}
               >
                 <Lock className="h-4 w-4" />
                 <span className="text-xs font-medium">Privado<br /><span className="font-normal opacity-70">só com convite</span></span>
@@ -154,7 +154,7 @@ export function CreateOrJoinServerModal({
               onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
               placeholder="Código de convite (ex.: SQUAD26)"
               autoFocus
-              className="w-full bg-[#11141B] border border-white/[0.1] rounded-lg px-3.5 py-2.5 text-sm font-mono uppercase tracking-wider text-white placeholder-[#6B7689] focus:outline-none focus:border-[#4F7CFF]"
+              className="w-full bg-[#11141B] border border-white/[0.1] rounded-lg px-3.5 py-2.5 text-sm font-mono uppercase tracking-wider text-white placeholder-[#6B7689] focus:outline-none focus:border-[#71717A]"
             />
             {publicServers.length > 0 && (
               <div className="space-y-1.5 pt-1">
@@ -202,7 +202,7 @@ export function CreateOrJoinServerModal({
           <button
             type="submit"
             disabled={submitting}
-            className="px-5 py-2 rounded-lg bg-[#4F7CFF] hover:bg-[#628BFF] text-white text-xs font-semibold"
+            className="px-5 py-2 rounded-lg bg-[#71717A] hover:bg-[#628BFF] text-white text-xs font-semibold"
           >
             {mode === 'create' ? 'Criar servidor' : 'Entrar'}
           </button>
@@ -261,7 +261,7 @@ export function CreateChannelModal({
             onClick={() => setType('text')}
             className={`flex items-center gap-2 p-3 rounded-xl border text-left transition-colors ${
               type === 'text'
-                ? 'border-[#4F7CFF] bg-[#4F7CFF]/10 text-white'
+                ? 'border-[#71717A] bg-[#71717A]/10 text-white'
                 : 'border-white/[0.08] bg-[#11141B] text-[#94A3B8]'
             }`}
           >
@@ -290,14 +290,14 @@ export function CreateChannelModal({
             placeholder={type === 'text' ? 'clips-e-prints' : 'Call do Torneio'}
             required
             autoFocus
-            className="w-full bg-[#11141B] border border-white/[0.1] rounded-lg px-3.5 py-2.5 text-sm text-white placeholder-[#6B7689] focus:outline-none focus:border-[#4F7CFF]"
+            className="w-full bg-[#11141B] border border-white/[0.1] rounded-lg px-3.5 py-2.5 text-sm text-white placeholder-[#6B7689] focus:outline-none focus:border-[#71717A]"
           />
           <input
             type="text"
             value={topic}
             onChange={(e) => setTopic(e.target.value)}
             placeholder="Descrição do canal (opcional)"
-            className="w-full bg-[#11141B] border border-white/[0.1] rounded-lg px-3.5 py-2.5 text-sm text-white placeholder-[#6B7689] focus:outline-none focus:border-[#4F7CFF]"
+            className="w-full bg-[#11141B] border border-white/[0.1] rounded-lg px-3.5 py-2.5 text-sm text-white placeholder-[#6B7689] focus:outline-none focus:border-[#71717A]"
           />
           <label className="flex items-center justify-between text-xs text-[#94A3B8]">
               <span>Limite de pessoas (0 = sem limite)</span>
@@ -312,14 +312,14 @@ export function CreateChannelModal({
             </label>
           <label className="flex items-center justify-between gap-3 text-xs text-[#94A3B8] cursor-pointer">
             <span className="flex items-center gap-1.5"><Lock className="h-3.5 w-3.5" /> Sala privada (só quem você liberar nas configurações)</span>
-            <input type="checkbox" checked={isPrivate} onChange={(e) => setIsPrivate(e.target.checked)} className="h-4 w-4 accent-[#4F7CFF]" />
+            <input type="checkbox" checked={isPrivate} onChange={(e) => setIsPrivate(e.target.checked)} className="h-4 w-4 accent-[#71717A]" />
           </label>
           <input
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="Senha da sala (opcional)"
-            className="w-full bg-[#11141B] border border-white/[0.1] rounded-lg px-3.5 py-2.5 text-sm text-white placeholder-[#6B7689] focus:outline-none focus:border-[#4F7CFF]"
+            className="w-full bg-[#11141B] border border-white/[0.1] rounded-lg px-3.5 py-2.5 text-sm text-white placeholder-[#6B7689] focus:outline-none focus:border-[#71717A]"
           />
         </div>
 
@@ -333,7 +333,7 @@ export function CreateChannelModal({
           </button>
           <button
             type="submit"
-            className="px-5 py-2 rounded-lg bg-[#4F7CFF] hover:bg-[#628BFF] text-white text-xs font-semibold"
+            className="px-5 py-2 rounded-lg bg-[#71717A] hover:bg-[#628BFF] text-white text-xs font-semibold"
           >
             Criar canal
           </button>
@@ -356,17 +356,17 @@ export function ProfileModal({
   onSave: (data: {
     name: string;
     handle: string;
-    avatarColor: string;
-    status: MemberStatus;
-    activity: string;
+    bio: string;
+    bannerUrl?: string;
+    removeBanner?: boolean;
   }) => Promise<void>;
   onLogout?: () => void;
 }) {
   const [name, setName] = useState(user.name);
   const [handle, setHandle] = useState(user.handle);
-  const [color, setColor] = useState(user.avatarColor);
-  const [status, setStatus] = useState<MemberStatus>(user.status === 'offline' ? 'online' : user.status);
-  const [activity, setActivity] = useState(user.activity || '');
+  const [bio, setBio] = useState(user.bio || '');
+  const [bannerPreview, setBannerPreview] = useState<string | undefined>(user.bannerUrl);
+  const [removeBanner, setRemoveBanner] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -374,9 +374,9 @@ export function ProfileModal({
     await onSave({
       name: name.trim(),
       handle: handle.trim(),
-      avatarColor: color,
-      status,
-      activity: activity.trim(),
+      bio: bio.trim(),
+      bannerUrl: removeBanner ? undefined : bannerPreview,
+      removeBanner,
     });
     onClose();
   };
@@ -405,7 +405,7 @@ export function ProfileModal({
               value={name}
               onChange={(e) => setName(e.target.value)}
               required
-              className="w-full bg-[#11141B] border border-white/[0.1] rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-[#4F7CFF]"
+              className="w-full bg-[#11141B] border border-white/[0.1] rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-[#71717A]"
             />
           </label>
           <label className="block space-y-1">
@@ -414,43 +414,66 @@ export function ProfileModal({
               type="text"
               value={handle}
               onChange={(e) => setHandle(e.target.value)}
-              className="w-full bg-[#11141B] border border-white/[0.1] rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-[#4F7CFF]"
+              className="w-full bg-[#11141B] border border-white/[0.1] rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-[#71717A]"
             />
           </label>
           <label className="block space-y-1">
-            <span className="text-xs text-[#94A3B8]">Status</span>
-            <select
-              value={status}
-              onChange={(e) => setStatus(e.target.value as MemberStatus)}
-              className="w-full bg-[#11141B] border border-white/[0.1] rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-[#4F7CFF]"
+            <span className="text-xs text-[#94A3B8]">Biografia</span>
+            <textarea
+              value={bio}
+              onChange={(e) => setBio(e.target.value)}
+              maxLength={180}
+              rows={2}
+              placeholder="Conta quem você é no jogo…"
+              className="w-full bg-[#11141B] border border-white/[0.1] rounded-lg px-3 py-2 text-sm text-white placeholder-[#6B7689] focus:outline-none focus:border-[#71717A]"
+            />
+          </label>
+          <div className="space-y-1.5">
+            <span className="text-xs text-[#94A3B8]">Foto de capa do perfil</span>
+            <label
+              className="relative block h-24 rounded-xl overflow-hidden cursor-pointer border border-white/[0.1]"
+              style={{
+                background:
+                  bannerPreview && !removeBanner
+                    ? undefined
+                    : `linear-gradient(120deg, ${user.bannerColor || '#3F3F46'}, #D4D4D8)`,
+              }}
             >
-              <option value="online">Online</option>
-              <option value="playing">Em jogo</option>
-              <option value="idle">Ausente</option>
-              <option value="dnd">Ocupado</option>
-              <option value="invisible">Invisível</option>
-            </select>
-          </label>
-          <label className="block space-y-1">
-            <span className="text-xs text-[#94A3B8]">Atividade / jogo atual</span>
-            <input
-              type="text"
-              value={activity}
-              onChange={(e) => setActivity(e.target.value)}
-              placeholder="Ex.: Valorant com o squad"
-              className="w-full bg-[#11141B] border border-white/[0.1] rounded-lg px-3 py-2 text-sm text-white placeholder-[#6B7689] focus:outline-none focus:border-[#4F7CFF]"
-            />
-          </label>
-          <div className="flex items-center gap-2 pt-1">
-            {PALETTE.map((c) => (
-              <button
-                key={c}
-                type="button"
-                onClick={() => setColor(c)}
-                className={`h-7 w-7 rounded-full ${color === c ? 'ring-2 ring-white' : 'opacity-70'}`}
-                style={{ backgroundColor: c }}
+              {bannerPreview && !removeBanner && (
+                <img src={bannerPreview} alt="Foto de capa do perfil" className="absolute inset-0 h-full w-full object-cover" />
+              )}
+              <span className="absolute inset-0 flex items-center justify-center gap-2 bg-black/35 text-white text-xs font-semibold">
+                <ImagePlus className="h-4 w-4" />
+                {bannerPreview && !removeBanner ? 'Trocar foto de capa' : 'Foto de capa da galeria'}
+              </span>
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="hidden"
+                aria-label="Foto de capa da galeria"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (!file) return;
+                  try {
+                    setBannerPreview(await fileToResizedDataUrl(file, 1200, 0.8));
+                    setRemoveBanner(false);
+                  } catch {}
+                }}
               />
-            ))}
+            </label>
+            {bannerPreview && !removeBanner && (
+              <button
+                type="button"
+                onClick={() => {
+                  setBannerPreview(undefined);
+                  setRemoveBanner(true);
+                }}
+                className="text-xs font-medium text-rose-300"
+              >
+                Remover capa
+              </button>
+            )}
           </div>
         </div>
 
@@ -479,7 +502,7 @@ export function ProfileModal({
             </button>
             <button
               type="submit"
-              className="px-5 py-2 rounded-lg bg-[#4F7CFF] hover:bg-[#628BFF] text-white text-xs font-semibold"
+              className="px-5 py-2 rounded-lg bg-[#71717A] hover:bg-[#628BFF] text-white text-xs font-semibold"
             >
               Salvar perfil
             </button>

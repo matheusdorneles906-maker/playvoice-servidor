@@ -318,7 +318,7 @@ export function SpotifyPanel({
                 Para busca oficial e controle ao vivo, adicione{' '}
                 <code className="font-mono text-[#C8D4F7]">SPOTIFY_CLIENT_ID</code> e{' '}
                 <code className="font-mono text-[#C8D4F7]">SPOTIFY_CLIENT_SECRET</code> em Secrets
-                no servidor do PlayVoice (o criador configura uma vez). Enquanto isso, cole um link
+                no servidor do RS Discord (o criador configura uma vez). Enquanto isso, cole um link
                 de música abaixo ou ouça arquivos do seu aparelho — funciona sem conta.
               </p>
             )}

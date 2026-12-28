@@ -24,6 +24,7 @@ const KIND_LABEL: Record<NotificationItem['kind'], string> = {
   invite: 'Convite',
   dm: 'Mensagem privada',
   server: 'Servidor',
+  moderation: '🛡️ Guardião',
 };
 
 function relativeTime(ts: number): string {
@@ -53,14 +54,14 @@ export function NotificationsPanel({
     <div className="flex flex-col h-full bg-[#11141B] overflow-y-auto p-4 gap-4">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Bell className="h-4 w-4 text-[#4F7CFF]" />
+          <Bell className="h-4 w-4 text-[#71717A]" />
           <h3 className="font-display font-semibold text-sm text-white">Notificações</h3>
         </div>
         {unreadCount > 0 && (
           <button
             type="button"
             onClick={onMarkAllRead}
-            className="text-[11px] text-[#4F7CFF] hover:underline flex items-center gap-1"
+            className="text-[11px] text-[#71717A] hover:underline flex items-center gap-1"
           >
             <CheckCheck className="h-3.5 w-3.5" />
             <span>Ler todas</span>
@@ -87,7 +88,7 @@ export function NotificationsPanel({
             <button
               type="button"
               onClick={onEnablePush}
-              className="px-2.5 py-1.5 rounded-md bg-[#4F7CFF] hover:bg-[#628BFF] text-white text-xs font-medium shrink-0 flex items-center gap-1"
+              className="px-2.5 py-1.5 rounded-md bg-[#71717A] hover:bg-[#628BFF] text-white text-xs font-medium shrink-0 flex items-center gap-1"
             >
               <BellRing className="h-3 w-3" />
               <span>Ativar</span>
@@ -125,12 +126,12 @@ export function NotificationsPanel({
                 onClick={() => onJumpToNotification(n)}
                 className={`w-full text-left rounded-xl p-3 border transition-colors space-y-1 ${
                   unread
-                    ? 'bg-[#1C212C] border-[#4F7CFF]/40 hover:border-[#4F7CFF]/70'
+                    ? 'bg-[#1C212C] border-[#71717A]/40 hover:border-[#71717A]/70'
                     : 'bg-[#161A23] border-white/[0.05] hover:border-white/[0.12] opacity-80'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2 text-[11px]">
-                  <span className={unread ? 'text-[#4F7CFF] font-medium' : 'text-[#8B95A7]'}>
+                  <span className={unread ? 'text-[#71717A] font-medium' : 'text-[#8B95A7]'}>
                     {KIND_LABEL[n.kind]}
                   </span>
                   <span className="font-mono tabular-nums text-[#6B7689]">

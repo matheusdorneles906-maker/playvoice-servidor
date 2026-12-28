@@ -12,7 +12,9 @@ import type {
   Channel,
   ChatMessage,
   ListeningRoomState,
+  GuardAction,
   MemberStatus,
+  ModerationIncident,
   NotificationItem,
   PermissionKey,
   Role,
@@ -24,6 +26,7 @@ import type {
   VoiceParticipant,
 } from './shared/types.ts';
 import { processBotCommand } from './server/bots.ts';
+import { detectProfanity } from './server/moderation.ts';
 import {
   OTP_MAX_ATTEMPTS,
   OTP_TTL_MS,
@@ -127,15 +130,38 @@ function getOnlineUserIds(): string[] {
   });
 }
 
-function getVoiceSnapshot(): Record<string, VoiceParticipant[]> {
+// Participantes visíveis para quem está olhando: quem está oculto
+// (criador invisível) só aparece para si mesmo — imposto no servidor.
+function visibleParticipants(channelId: string, viewerId?: string): VoiceParticipant[] {
+  const room = voiceByChannel.get(channelId);
+  if (!room) return [];
+  return Array.from(room.values()).filter((x) => !x.hidden || x.userId === viewerId);
+}
+
+function getVoiceSnapshot(viewerId?: string): Record<string, VoiceParticipant[]> {
   const out: Record<string, VoiceParticipant[]> = {};
-  for (const [chId, members] of voiceByChannel.entries()) {
-    out[chId] = Array.from(members.values());
+  for (const chId of voiceByChannel.keys()) {
+    out[chId] = visibleParticipants(chId, viewerId);
   }
   return out;
 }
 
-// ---------- PLAYVOICE 2.0: privacidade, acesso e sanitização ----------
+// voice:updated é montado por destinatário (lista filtrada p/ cada um).
+function broadcastVoiceUpdated(channelId: string): void {
+  for (const socketSet of clients.values()) {
+    for (const client of socketSet) {
+      if (client.ws.readyState !== WebSocket.OPEN) continue;
+      client.ws.send(
+        JSON.stringify({
+          event: 'voice:updated',
+          payload: { channelId, participants: visibleParticipants(channelId, client.userId) },
+        }),
+      );
+    }
+  }
+}
+
+// ---------- RS DISCORD 2.0: privacidade, acesso e sanitização ----------
 const channelAccess = new Set<string>(); // `${userId}:${channelId}` liberado por senha nesta sessão do servidor
 const calls = new Map<string, CallInfo & { invited: Set<string>; participants: Set<string> }>();
 
@@ -162,8 +188,9 @@ function sanitizeServer(srv: ServerData): ServerData {
 function sanitizeUser(u: UserProfile, viewerId?: string): UserProfile {
   const out: UserProfile = { ...u };
   if (out.status === 'invisible' && out.id !== viewerId) out.status = 'offline';
-  // Ban é assunto do criador (app Admin): o povo não vê quem está banido nem o motivo
-  if (!viewerId || !isOwnerAccount(viewerId)) {
+  // Ban é assunto de quem modera (criador no Admin; ADM dentro do RS Discord):
+  // o povo não vê quem está banido nem o motivo
+  if (!viewerId || (!isOwnerAccount(viewerId) && !isAdminAccount(viewerId))) {
     delete out.banned;
     delete out.banReason;
     delete out.bannedAt;
@@ -178,8 +205,8 @@ function isBannedAccount(userId: string): boolean {
 
 function bannedMessage(u: UserProfile): string {
   return u.banReason
-    ? `Sua conta foi banida do PlayVoice. Motivo: ${u.banReason}`
-    : 'Sua conta foi banida do PlayVoice.';
+    ? `Sua conta foi banida do RS Discord. Motivo: ${u.banReason}`
+    : 'Sua conta foi banida do RS Discord.';
 }
 
 // Derruba na hora: avisa, tira da voz, fecha os sockets e some da presença
@@ -244,7 +271,7 @@ function getSnapshot(viewerId?: string): AppSnapshot {
     servers: myServers.map(sanitizeServer),
     users: store.state.users.filter((u) => hasRealAccount(u.id)).map((u) => sanitizeUser(u, viewerId)),
     messagesByChannel,
-    voiceByChannel: getVoiceSnapshot(),
+    voiceByChannel: getVoiceSnapshot(viewerId),
     listeningByServer,
     notifications: store.state.notifications
       .filter((n) => !n.targetUserId || n.targetUserId === viewerId)
@@ -331,6 +358,70 @@ function pushNotification(item: Omit<NotificationItem, 'id' | 'createdAt' | 'rea
   return full;
 }
 
+// ---------- Bot Guardião: palavrão -> ocorrência + aviso ao criador ----------
+function guardBotFor(srv: ServerData, channelId: string): ServerBot | undefined {
+  return srv.bots.find(
+    (b) =>
+      b.type === 'moderation' &&
+      b.enabled &&
+      (!b.guardChannelIds || b.guardChannelIds.length === 0 || b.guardChannelIds.includes(channelId)),
+  );
+}
+
+function recordModerationIncident(
+  srv: ServerData,
+  ch: Channel,
+  author: UserProfile,
+  content: string,
+  matched: string,
+  action: GuardAction,
+): ModerationIncident {
+  const incident: ModerationIncident = {
+    id: makeId('inc'),
+    serverId: srv.id,
+    serverName: srv.name,
+    channelId: ch.id,
+    channelName: ch.name,
+    userId: author.id,
+    userName: author.name,
+    userHandle: author.handle,
+    excerpt: content.slice(0, 240),
+    matched,
+    action,
+    createdAt: Date.now(),
+  };
+  store.state.moderationIncidents = [...(store.state.moderationIncidents || []), incident].slice(-300);
+  store.scheduleSave();
+  // Notificação de palavrão é pelo app ADMIN (pedido do criador):
+  // evento em tempo real pra ele + lista de ocorrências no Admin.
+  // Não entra nas notificações do app principal.
+  const ownerId = store.state.ownerUserId;
+  if (ownerId && ownerId !== author.id) {
+    sendToUser(ownerId, 'moderation:incident', incident);
+  }
+  return incident;
+}
+
+function guardWarnInRoom(srv: ServerData, ch: Channel, bot: ServerBot, author: UserProfile): void {
+  const warning: ChatMessage = {
+    id: makeId('msg'),
+    channelId: ch.id,
+    serverId: srv.id,
+    authorId: bot.id,
+    authorName: bot.name,
+    authorColor: bot.avatarColor,
+    isBot: true,
+    content: `🛡️ Guardião: @${author.handle}, sem palavrão na sala, por favor. A ocorrência foi registrada para o criador.`,
+    createdAt: Date.now(),
+    reactions: [],
+  };
+  const list = (store.state.messagesByChannel[ch.id] ??= []);
+  list.push(warning);
+  if (list.length > 250) store.state.messagesByChannel[ch.id] = list.slice(-250);
+  store.scheduleSave();
+  broadcast('message:created', warning, (c) => canAccessChannel(c.userId, srv, ch) || isOwnerAccount(c.userId));
+}
+
 function getOrCreateListeningRoom(serverId: string): ListeningRoomState {
   let room = store.state.listeningByServer[serverId];
   if (!room) {
@@ -348,7 +439,7 @@ function getOrCreateListeningRoom(serverId: string): ListeningRoomState {
   return room;
 }
 
-function safeColor(input: unknown, fallback = '#4F7CFF'): string {
+function safeColor(input: unknown, fallback = '#71717A'): string {
   if (typeof input !== 'string') return fallback;
   return /^#[0-9a-fA-F]{6}$/.test(input.trim()) ? input.trim() : fallback;
 }
@@ -404,15 +495,25 @@ function findServerAndChannel(channelId: string): { srv: ServerData; ch: Channel
 function removeFromVoice(userId: string, channelId: string): void {
   const room = voiceByChannel.get(channelId);
   if (!room) return;
+  const wasHidden = Boolean(room.get(userId)?.hidden);
   if (room.delete(userId)) {
     if (room.size === 0) voiceByChannel.delete(channelId);
-    broadcast('voice:left', { channelId, userId });
-    broadcast('voice:updated', { channelId, participants: Array.from(room.values()) });
+    if (wasHidden) {
+      // Saiu invisível: ninguém é avisado; só ele mesmo recebe a confirmação
+      sendToUser(userId, 'voice:left', { channelId, userId });
+      sendToUser(userId, 'voice:updated', {
+        channelId,
+        participants: visibleParticipants(channelId, userId),
+      });
+    } else {
+      broadcast('voice:left', { channelId, userId });
+      broadcastVoiceUpdated(channelId);
+    }
   }
 }
 
 
-// ---------- Nomes únicos + criador/verificado (PLAYVOICE 2.0) ----------
+// ---------- Nomes únicos + criador/verificado (RS DISCORD 2.0) ----------
 function normalizeNameKey(value: string): string {
   return value
     .toLowerCase()
@@ -448,7 +549,7 @@ function looksLikeImpersonation(name: string, handle: string): boolean {
   const owner = store.state.ownerUserId
     ? store.state.users.find((u) => u.id === store.state.ownerUserId)
     : undefined;
-  const reserved = ['playvoice', 'dono', 'criador', 'criadora', 'oficial', 'admin', 'administrador', 'equipe', 'suporte'];
+  const reserved = ['playvoice', 'rs discord', 'rsdiscord', 'dono', 'criador', 'criadora', 'oficial', 'admin', 'administrador', 'equipe', 'suporte'];
   if (owner) {
     reserved.push(normalizeNameKey(owner.name), normalizeHandleKey(owner.handle));
   }
@@ -466,6 +567,19 @@ function hasRealAccount(userId: string): boolean {
 }
 function isOwnerAccount(userId: string): boolean {
   return Boolean(store.state.ownerUserId) && store.state.ownerUserId === userId;
+}
+// ADM promovido pelo criador pelo app Admin: as opções dele (banir/
+// desbanir contas comuns) ficam DENTRO do RS Discord principal, no perfil
+// da pessoa. ADM NÃO entra no app Admin (só o criador usa o Admin).
+// Não dá verificado, não promove ADM, não entra invisível e nunca bane
+// o criador, outro ADM ou a si mesmo (imposto no servidor).
+function isAdminAccount(userId: string): boolean {
+  if (isOwnerAccount(userId)) return false;
+  const u = store.state.users.find((x) => x.id === userId);
+  return Boolean(u?.isAdmin) && hasRealAccount(userId);
+}
+function canModerateAccounts(userId: string): boolean {
+  return isOwnerAccount(userId) || isAdminAccount(userId);
 }
 
 // ---------- Spotify OAuth 2.0 Routes ----------
@@ -835,7 +949,7 @@ app.put('/api/spotify/player/volume', async (req, res) => {
 // ---------- Connectivity Health Check & Account Auth Routes ----------
 
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, app: 'playvoice', version: '2.0.9', serverTime: Date.now() });
+  res.json({ ok: true, app: 'playvoice', version: '2.2.0', serverTime: Date.now() });
 });
 
 app.post('/api/account/register', (req, res) => {
@@ -871,14 +985,14 @@ app.post('/api/account/register', (req, res) => {
     res.status(409).json({
       error:
         clash.field === 'name'
-          ? `O nome "${name}" já está em uso. Nomes são únicos no PlayVoice — escolha outro.`
+          ? `O nome "${name}" já está em uso. Nomes são únicos no RS Discord — escolha outro.`
           : `O @usuário já está em uso. Escolha outro @.`,
     });
     return;
   }
   if (looksLikeImpersonation(name, cleanText(req.body?.handle, 24))) {
     res.status(403).json({
-      error: 'Esse nome imita o criador ou a equipe do PlayVoice. Escolha um nome só seu.',
+      error: 'Esse nome imita o criador ou a equipe do RS Discord. Escolha um nome só seu.',
     });
     return;
   }
@@ -893,7 +1007,7 @@ app.post('/api/account/register', (req, res) => {
       .slice(0, 20) ||
     'jogador';
 
-  const avatarColor = safeColor(req.body?.avatarColor, '#4F7CFF');
+  const avatarColor = safeColor(req.body?.avatarColor, '#3F3F46');
   const { challenge, code } = saveOtpChallenge({
     purpose: 'register',
     email,
@@ -1015,7 +1129,7 @@ app.post('/api/account/verify', (req, res) => {
       return;
     }
     // NADA automático: conta nova nasce comum, sem criador e sem verificado.
-    // O CRIADOR é reivindicado depois, pelo app PLAYVOICE ADMIN, e bloqueia.
+    // O CRIADOR é reivindicado depois, pelo app RS DISCORD ADMIN, e bloqueia.
     const userId = makeId('usr');
     user = {
       id: userId,
@@ -1023,7 +1137,7 @@ app.post('/api/account/verify', (req, res) => {
       handle: challenge.pendingUser.handle,
       avatarColor: challenge.pendingUser.avatarColor,
       status: 'online',
-      activity: 'Novo no PlayVoice',
+      activity: 'Novo no RS Discord',
       bio: '',
       createdAt: now,
       verified: false,
@@ -1085,7 +1199,7 @@ app.post('/api/account/verify', (req, res) => {
   store.logActivity(
     user.id,
     challenge.purpose === 'register' ? 'account' : 'login',
-    challenge.purpose === 'register' ? 'Conta criada no PlayVoice' : 'Entrou no PlayVoice',
+    challenge.purpose === 'register' ? 'Conta criada no RS Discord' : 'Entrou no RS Discord',
   );
 
   res.json({
@@ -1357,14 +1471,14 @@ app.post('/api/profile', (req, res) => {
     res.status(409).json({
       error:
         clash.field === 'name'
-          ? `O nome "${name}" já está em uso. Nomes são únicos no PlayVoice — escolha outro.`
+          ? `O nome "${name}" já está em uso. Nomes são únicos no RS Discord — escolha outro.`
           : 'Esse @usuário já está em uso. Escolha outro @.',
     });
     return;
   }
   if (!isOwnerAccount(user.id) && looksLikeImpersonation(name, handle)) {
     res.status(403).json({
-      error: 'Esse nome imita o criador ou a equipe do PlayVoice. Escolha um nome só seu.',
+      error: 'Esse nome imita o criador ou a equipe do RS Discord. Escolha um nome só seu.',
     });
     return;
   }
@@ -1379,7 +1493,7 @@ app.post('/api/profile', (req, res) => {
   user.activity = activity;
   if (typeof req.body?.bio === 'string') user.bio = cleanText(req.body.bio, 180);
   if (typeof req.body?.bannerColor === 'string') {
-    user.bannerColor = safeColor(req.body.bannerColor, user.bannerColor || '#8B5CF6');
+    user.bannerColor = safeColor(req.body.bannerColor, user.bannerColor || '#52525B');
   }
   if (!user.createdAt) {
     user.createdAt = store.findAccountByUserId(user.id)?.createdAt || Date.now();
@@ -1436,7 +1550,7 @@ app.post('/api/servers', (req, res) => {
     id,
     name,
     initials: initials || 'SV',
-    iconColor: safeColor(req.body?.iconColor, '#4F7CFF'),
+    iconColor: safeColor(req.body?.iconColor, '#71717A'),
     iconUrl: safeUrl(req.body?.iconUrl),
     coverUrl: safeUrl(req.body?.coverUrl),
     isPublic: Boolean(req.body?.isPublic),
@@ -1665,7 +1779,7 @@ app.post('/api/servers/:serverId/roles', (req, res) => {
   const role: Role = {
     id: makeId('role'),
     name,
-    color: safeColor(req.body?.color, '#4F7CFF'),
+    color: safeColor(req.body?.color, '#71717A'),
     position: Math.min(95, Math.max(1, Number(req.body?.position) || 40)),
     hoist: Boolean(req.body?.hoist ?? true),
     permissions,
@@ -1859,6 +1973,15 @@ app.patch('/api/servers/:serverId/bots/:botId', (req, res) => {
   if (typeof req.body?.enabled === 'boolean') {
     bot.enabled = req.body.enabled;
   }
+  if (bot.type === 'moderation') {
+    const actions: GuardAction[] = ['delete_warn', 'warn', 'delete', 'record'];
+    if (actions.includes(req.body?.guardAction)) bot.guardAction = req.body.guardAction;
+    if (Array.isArray(req.body?.guardChannelIds)) {
+      bot.guardChannelIds = req.body.guardChannelIds
+        .filter((x: unknown) => typeof x === 'string')
+        .slice(0, 100);
+    }
+  }
   if (req.body?.addCommand && typeof req.body.addCommand.name === 'string') {
     const cmdName = cleanText(req.body.addCommand.name, 20)
       .toLowerCase()
@@ -1896,7 +2019,7 @@ app.delete('/api/servers/:serverId/bots/:botId', (req, res) => {
 });
 
 
-// ---------- PLAYVOICE 2.0: servidores, canais, amigos, segurança ----------
+// ---------- RS DISCORD 2.0: servidores, canais, amigos, segurança ----------
 app.post('/api/servers/join-public', (req, res) => {
   const user = getRequestUser(req);
   const srv = store.state.servers.find((x) => x.id === req.body?.serverId);
@@ -2076,6 +2199,10 @@ app.post('/api/channels/:channelId/access', (req, res) => {
   }
   if (rateLimited(`chanpass:${user.id}`, 10, 5 * 60 * 1000)) {
     res.status(429).json({ error: 'Muitas tentativas de senha. Aguarde.' });
+    return;
+  }
+  if (isOwnerAccount(user.id)) {
+    res.json({ ok: true, messages: store.state.messagesByChannel[found.ch.id] || [] });
     return;
   }
   const expected = store.state.channelPasswords[found.ch.id];
@@ -2281,7 +2408,13 @@ app.get('/api/admin/status', (req, res) => {
   res.json({
     claimed: Boolean(store.state.ownerUserId),
     isOwner: isOwnerAccount(user.id),
-    user: { id: user.id, name: user.name, handle: user.handle, verified: Boolean(user.verified), isOwner: isOwnerAccount(user.id) },
+    isAdmin: isAdminAccount(user.id),
+    canAccessAdmin: isOwnerAccount(user.id), // app Admin é só do criador; ADM age dentro do RS Discord
+    user: {
+      id: user.id, name: user.name, handle: user.handle,
+      verified: Boolean(user.verified), isOwner: isOwnerAccount(user.id),
+      isAdmin: isAdminAccount(user.id),
+    },
   });
 });
 
@@ -2294,8 +2427,8 @@ app.post('/api/owner/claim', (req, res) => {
   if (store.state.ownerUserId) {
     res.status(409).json({
       error: isOwnerAccount(user.id)
-        ? 'Você já é o criador do PlayVoice. Essa função está bloqueada.'
-        : 'O criador do PlayVoice já foi reivindicado. Essa função está bloqueada.',
+        ? 'Você já é o criador do RS Discord. Essa função está bloqueada.'
+        : 'O criador do RS Discord já foi reivindicado. Essa função está bloqueada.',
       claimed: true,
     });
     return;
@@ -2335,7 +2468,7 @@ app.post('/api/owner/claim', (req, res) => {
 app.get('/api/owner/users', (req, res) => {
   const user = getRequestUser(req);
   if (!user || !isOwnerAccount(user.id)) {
-    res.status(403).json({ error: 'Só o criador do PlayVoice pode acessar este painel.' });
+    res.status(403).json({ error: 'Esse painel é só do criador do RS Discord. ADM usa as opções dentro do RS Discord.' });
     return;
   }
   const q = normalizeNameKey(cleanText(req.query['q'], 40));
@@ -2350,11 +2483,12 @@ app.get('/api/owner/users', (req, res) => {
   const users = store.state.users
     .filter((u) => hasRealAccount(u.id))
     .filter((u) => !q || normalizeNameKey(u.name).includes(q) || normalizeHandleKey(u.handle).includes(q.replace(/\s+/g, '')))
-    .sort((a, b) => Number(isOwnerAccount(b.id)) - Number(isOwnerAccount(a.id)) || (a.createdAt || 0) - (b.createdAt || 0))
+    .sort((a, b) => Number(isOwnerAccount(b.id)) - Number(isOwnerAccount(a.id)) || Number(isAdminAccount(b.id)) - Number(isAdminAccount(a.id)) || (a.createdAt || 0) - (b.createdAt || 0))
     .slice(0, 200)
     .map((u) => ({
       id: u.id, name: u.name, handle: u.handle, avatarUrl: u.avatarUrl,
       avatarColor: u.avatarColor, verified: Boolean(u.verified), isOwner: isOwnerAccount(u.id),
+      isAdmin: isAdminAccount(u.id),
       banned: isBannedAccount(u.id), banReason: u.banReason, bannedAt: u.bannedAt,
       online: clients.has(u.id), status: u.status, createdAt: u.createdAt || null,
       bio: u.bio || '', activity: u.activity || '', bannerColor: u.bannerColor,
@@ -2371,7 +2505,7 @@ app.get('/api/owner/users', (req, res) => {
 app.post('/api/owner/verified', (req, res) => {
   const user = getRequestUser(req);
   if (!user || !isOwnerAccount(user.id)) {
-    res.status(403).json({ error: 'Só o criador do PlayVoice pode conceder o selo de verificado.' });
+    res.status(403).json({ error: 'Só o criador do RS Discord pode conceder o selo de verificado.' });
     return;
   }
   const target = store.state.users.find(
@@ -2395,17 +2529,19 @@ app.post('/api/owner/verified', (req, res) => {
       targetUserId: target.id,
       kind: 'server',
       title: 'Você foi verificado! ✔',
-      body: 'O criador do PlayVoice colocou o selo azul no seu perfil.',
+      body: 'O criador do RS Discord colocou o selo azul no seu perfil.',
     });
   }
   res.json({ ok: true, user: { id: target.id, name: target.name, handle: target.handle, verified: target.verified } });
 });
 
-// Banir/desbanir conta: SÓ o criador, pelo app PLAYVOICE ADMIN separado
+// Banir/desbanir conta: criador (Admin ou RS Discord) ou ADM promovido
+// (só dentro do RS Discord, no perfil da pessoa).
+// ADM não bane o criador, outro ADM nem a si mesmo — imposto aqui.
 function resolveOwnerTarget(req: express.Request): { user: UserProfile; target: UserProfile } | { error: string; status: number } {
   const user = getRequestUser(req);
-  if (!user || !isOwnerAccount(user.id)) {
-    return { error: 'Só o criador do PlayVoice pode fazer isso.', status: 403 };
+  if (!user || !canModerateAccounts(user.id)) {
+    return { error: 'Só o criador ou um ADM do RS Discord pode fazer isso.', status: 403 };
   }
   const target = store.state.users.find(
     (u) =>
@@ -2424,12 +2560,21 @@ app.post('/api/owner/ban', (req, res) => {
     return;
   }
   const { user, target } = resolved;
-  if (target.id === user.id || isOwnerAccount(target.id)) {
-    res.status(400).json({ error: 'O criador não pode banir a si mesmo.' });
+  if (isOwnerAccount(target.id)) {
+    res.status(400).json({ error: 'Ninguém pode banir o criador do RS Discord.' });
+    return;
+  }
+  if (target.id === user.id) {
+    res.status(400).json({ error: 'Você não pode banir a si mesmo.' });
+    return;
+  }
+  if (!isOwnerAccount(user.id) && isAdminAccount(target.id)) {
+    res.status(403).json({ error: 'ADM não pode banir outro ADM. Só o criador pode.' });
     return;
   }
   const reason = cleanText(req.body?.reason, 200) || undefined;
   target.banned = true;
+  target.isAdmin = false; // banido perde o cargo de ADM
   target.banReason = reason;
   target.bannedAt = Date.now();
   // Revoga todas as sessões e derruba a conexão em tempo real na hora
@@ -2447,6 +2592,14 @@ app.post('/api/owner/unban', (req, res) => {
     return;
   }
   const { user, target } = resolved;
+  if (target.id === user.id) {
+    res.status(400).json({ error: 'Você não pode desbanir a si mesmo.' });
+    return;
+  }
+  if (!isOwnerAccount(user.id) && isAdminAccount(target.id)) {
+    res.status(403).json({ error: 'ADM não pode desbanir outro ADM. Só o criador pode.' });
+    return;
+  }
   target.banned = false;
   delete target.banReason;
   delete target.bannedAt;
@@ -2454,6 +2607,200 @@ app.post('/api/owner/unban', (req, res) => {
   store.logActivity(user.id, 'owner', `Desbaniu a conta de ${target.name}`);
   broadcast('user:updated', sanitizeUser(target));
   res.json({ ok: true, user: { id: target.id, name: target.name, handle: target.handle, banned: false } });
+});
+
+// Promover/rebaixar ADM: SÓ o criador, buscando pelo @ no app Admin.
+app.post('/api/owner/admin', (req, res) => {
+  const user = getRequestUser(req);
+  if (!user || !isOwnerAccount(user.id)) {
+    res.status(403).json({ error: 'Só o criador do RS Discord pode colocar ou tirar ADM.' });
+    return;
+  }
+  const target = store.state.users.find(
+    (u) =>
+      hasRealAccount(u.id) &&
+      (u.id === req.body?.userId ||
+        normalizeHandleKey(u.handle) === normalizeHandleKey(cleanText(req.body?.handle, 40))),
+  );
+  if (!target) {
+    res.status(404).json({ error: 'Jogador não encontrado. Confira o @usuário.' });
+    return;
+  }
+  if (target.id === user.id || isOwnerAccount(target.id)) {
+    res.status(400).json({ error: 'Você já é o criador — não precisa de cargo de ADM.' });
+    return;
+  }
+  const makeAdmin = Boolean(req.body?.isAdmin);
+  if (makeAdmin && isBannedAccount(target.id)) {
+    res.status(400).json({ error: 'Conta banida não pode virar ADM. Desbana primeiro.' });
+    return;
+  }
+  target.isAdmin = makeAdmin;
+  store.scheduleSave();
+  store.logActivity(user.id, 'owner', `${makeAdmin ? 'Promoveu a ADM' : 'Removeu o ADM de'} ${target.name}`);
+  broadcast('user:updated', sanitizeUser(target));
+  sendToUser(target.id, 'user:updated', target);
+  pushNotification({
+    targetUserId: target.id,
+    kind: 'server',
+    title: makeAdmin ? '🛡️ Você virou ADM do RS Discord!' : 'Cargo de ADM removido',
+    body: makeAdmin
+      ? 'O criador te promoveu a ADM. Suas opções de banir e desbanir contas comuns ficam no perfil da pessoa, dentro do RS Discord.'
+      : 'O criador removeu seu cargo de ADM do RS Discord.',
+  });
+  res.json({
+    ok: true,
+    user: { id: target.id, name: target.name, handle: target.handle, isAdmin: makeAdmin },
+  });
+});
+
+// Ocorrências do Guardião: só o criador lista/resolve.
+app.get('/api/owner/incidents', (req, res) => {
+  const user = getRequestUser(req);
+  if (!user || !isOwnerAccount(user.id)) {
+    res.status(403).json({ error: 'Só o criador do RS Discord vê as ocorrências do Guardião.' });
+    return;
+  }
+  const incidents = [...(store.state.moderationIncidents || [])].slice(-200).reverse();
+  res.json({ incidents, open: incidents.filter((i) => !i.resolvedAt).length });
+});
+
+app.post('/api/owner/incidents/:incidentId/resolve', (req, res) => {
+  const user = getRequestUser(req);
+  if (!user || !isOwnerAccount(user.id)) {
+    res.status(403).json({ error: 'Só o criador do RS Discord pode resolver ocorrências.' });
+    return;
+  }
+  const incident = (store.state.moderationIncidents || []).find(
+    (i) => i.id === req.params.incidentId,
+  );
+  if (!incident) {
+    res.status(404).json({ error: 'Ocorrência não encontrada.' });
+    return;
+  }
+  incident.resolvedAt = Date.now();
+  store.scheduleSave();
+  res.json({ ok: true, incident });
+});
+
+// Todas as salas (inclusive trancadas) para o criador moderar/entrar invisível.
+app.get('/api/owner/rooms', (req, res) => {
+  const user = getRequestUser(req);
+  if (!user || !isOwnerAccount(user.id)) {
+    res.status(403).json({ error: 'Só o criador do RS Discord vê todas as salas.' });
+    return;
+  }
+  const rooms = store.state.servers.map((srv) => {
+    const guard = srv.bots.find((b) => b.type === 'moderation');
+    return {
+      serverId: srv.id,
+      serverName: srv.name,
+      ownerId: srv.ownerId,
+      guard: guard
+        ? {
+            botId: guard.id,
+            enabled: guard.enabled,
+            guardAction: guard.guardAction || 'delete_warn',
+            guardChannelIds: guard.guardChannelIds || [],
+          }
+        : null,
+      channels: srv.channels.map((ch) => ({
+        id: ch.id,
+        name: ch.name,
+        type: ch.type,
+        isPrivate: Boolean(ch.isPrivate),
+        hasPassword: Boolean(store.state.channelPasswords[ch.id]),
+        userLimit: ch.userLimit || null,
+        participants:
+          ch.type === 'voice'
+            ? visibleParticipants(ch.id, user.id).map((x) => ({
+                userId: x.userId, name: x.name, hidden: Boolean(x.hidden),
+              }))
+            : [],
+        guardWatching: Boolean(guardBotFor(srv, ch.id)),
+      })),
+    };
+  });
+  res.json({ rooms });
+});
+
+// Criador ativa/desativa o Guardião em qualquer servidor/sala para moderação
+// (dono do servidor também ativa o dele em Configurações > Bots).
+app.post('/api/owner/guard', (req, res) => {
+  const user = getRequestUser(req);
+  if (!user || !isOwnerAccount(user.id)) {
+    res.status(403).json({ error: 'Só o criador pode ativar o Guardião em qualquer sala.' });
+    return;
+  }
+  const srv = store.state.servers.find((x) => x.id === req.body?.serverId);
+  if (!srv) {
+    res.status(404).json({ error: 'Servidor não encontrado.' });
+    return;
+  }
+  const enabled = req.body?.enabled !== false;
+  const channelId = cleanText(req.body?.channelId, 60);
+  const actions: GuardAction[] = ['delete_warn', 'warn', 'delete', 'record'];
+  let guard = srv.bots.find((b) => b.type === 'moderation');
+  if (!guard) {
+    if (!enabled) {
+      res.json({ ok: true, guard: null });
+      return;
+    }
+    guard = createOptionalBot('moderation') || undefined;
+    if (!guard) {
+      res.status(500).json({ error: 'Não consegui criar o bot Guardião.' });
+      return;
+    }
+    if (channelId) guard.guardChannelIds = [channelId];
+    srv.bots.push(guard);
+  }
+  if (actions.includes(req.body?.guardAction)) guard.guardAction = req.body.guardAction;
+  if (channelId) {
+    const allIds = srv.channels.map((c) => c.id);
+    const watching =
+      !guard.guardChannelIds || guard.guardChannelIds.length === 0
+        ? new Set(allIds)
+        : new Set(guard.guardChannelIds);
+    if (enabled) watching.add(channelId);
+    else watching.delete(channelId);
+    guard.guardChannelIds = Array.from(watching);
+    guard.enabled = watching.size > 0;
+  } else {
+    guard.enabled = enabled;
+    if (enabled && guard.guardChannelIds && guard.guardChannelIds.length === 0) {
+      guard.guardChannelIds = undefined; // volta a vigiar todas
+    }
+  }
+  store.scheduleSave();
+  broadcastServerUpdated(srv);
+  res.json({
+    ok: true,
+    guard: {
+      botId: guard.id,
+      enabled: guard.enabled,
+      guardAction: guard.guardAction || 'delete_warn',
+      guardChannelIds: guard.guardChannelIds || [],
+    },
+  });
+});
+
+// Chat de qualquer sala (inclusive trancada) para o criador ver invisível.
+app.get('/api/owner/channels/:channelId/messages', (req, res) => {
+  const user = getRequestUser(req);
+  if (!user || !isOwnerAccount(user.id)) {
+    res.status(403).json({ error: 'Só o criador do RS Discord pode ver o chat invisível.' });
+    return;
+  }
+  const found = findServerAndChannel(req.params.channelId);
+  if (!found) {
+    res.status(404).json({ error: 'Sala não encontrada.' });
+    return;
+  }
+  res.json({
+    serverName: found.srv.name,
+    channel: sanitizeChannel(found.ch),
+    messages: store.state.messagesByChannel[found.ch.id] || [],
+  });
 });
 
 app.post('/api/notifications/read', (req, res) => {
@@ -2591,6 +2938,22 @@ wss.on('connection', (ws) => {
         return;
       }
 
+      // Bot Guardião cuidando da sala: palavrão apaga/avisa + ocorrência
+      const guardBot = content && !isOwnerAccount(currentUser.id) ? guardBotFor(srv, ch.id) : undefined;
+      const guardHit = guardBot ? detectProfanity(content) : null;
+      const guardAction: GuardAction = guardBot?.guardAction || 'delete_warn';
+      if (guardBot && guardHit && (guardAction === 'delete' || guardAction === 'delete_warn')) {
+        recordModerationIncident(srv, ch, currentUser, content, guardHit.matched, guardAction);
+        if (guardAction === 'delete_warn') guardWarnInRoom(srv, ch, guardBot, currentUser);
+        ws.send(
+          JSON.stringify({
+            event: 'error:toast',
+            payload: { message: '🛡️ O Guardião apagou sua mensagem por palavrão e avisou o criador.' },
+          }),
+        );
+        return;
+      }
+
       const mentions = store.state.users
         .filter((u) => content.toLowerCase().includes(`@${u.handle.toLowerCase()}`) || content.toLowerCase().includes(`@${u.name.toLowerCase()}`))
         .map((u) => u.id);
@@ -2636,7 +2999,15 @@ wss.on('connection', (ws) => {
         list.push(message);
         if (list.length > 250) store.state.messagesByChannel[channelId] = list.slice(-250);
         store.scheduleSave();
-        broadcast('message:created', message, (c) => canAccessChannel(c.userId, srv, ch));
+        broadcast(
+          'message:created',
+          message,
+          (c) => canAccessChannel(c.userId, srv, ch) || isOwnerAccount(c.userId),
+        );
+        if (guardBot && guardHit) {
+          recordModerationIncident(srv, ch, currentUser, content, guardHit.matched, guardAction);
+          if (guardAction === 'warn') guardWarnInRoom(srv, ch, guardBot, currentUser);
+        }
       }
 
       // Real-time push notifications for @mentions
@@ -2705,8 +3076,10 @@ wss.on('connection', (ws) => {
       if (botRes?.botMessage) {
         list.push(botRes.botMessage);
         store.scheduleSave();
-        broadcast('message:created', botRes.botMessage, (c) =>
-          canAccessChannel(c.userId, srv, ch),
+        broadcast(
+          'message:created',
+          botRes.botMessage,
+          (c) => canAccessChannel(c.userId, srv, ch) || isOwnerAccount(c.userId),
         );
       }
       if (botRes?.notification) {
@@ -2728,6 +3101,34 @@ wss.on('connection', (ws) => {
       const list = store.state.messagesByChannel[channelId];
       const msgObj = list?.find((m) => m.id === messageId);
       if (!msgObj || !content || msgObj.authorId !== currentUser.id) return;
+      const editFound = findServerAndChannel(channelId);
+      const editBot =
+        editFound && !isOwnerAccount(currentUser.id)
+          ? guardBotFor(editFound.srv, editFound.ch.id)
+          : undefined;
+      const editHit = editBot ? detectProfanity(content) : null;
+      if (editFound && editBot && editHit) {
+        const action: GuardAction = editBot.guardAction || 'delete_warn';
+        recordModerationIncident(editFound.srv, editFound.ch, currentUser, content, editHit.matched, action);
+        if (action === 'delete' || action === 'delete_warn') {
+          store.state.messagesByChannel[channelId] = (list || []).filter((m) => m.id !== messageId);
+          store.scheduleSave();
+          broadcast(
+            'message:deleted',
+            { channelId, messageId },
+            (c) => isMember(editFound.srv, c.userId) || isOwnerAccount(c.userId),
+          );
+          if (action === 'delete_warn') guardWarnInRoom(editFound.srv, editFound.ch, editBot, currentUser);
+          ws.send(
+            JSON.stringify({
+              event: 'error:toast',
+              payload: { message: '🛡️ O Guardião apagou sua mensagem por palavrão e avisou o criador.' },
+            }),
+          );
+          return;
+        }
+        if (action === 'warn') guardWarnInRoom(editFound.srv, editFound.ch, editBot, currentUser);
+      }
       msgObj.content = content;
       msgObj.editedAt = Date.now();
       store.scheduleSave();
@@ -2900,6 +3301,10 @@ wss.on('connection', (ws) => {
     // ---------- WebRTC Voice Channel Signaling ----------
     if (event === 'voice:join') {
       const channelId = typeof payload['channelId'] === 'string' ? payload['channelId'] : '';
+      // Entrar INVISÍVEL: só o criador, em qualquer sala (trancada, com
+      // senha, só convidados ou lotada). Não aparece pra ninguém e
+      // ninguém é avisado — imposto aqui no servidor.
+      const invisible = Boolean(payload['invisible']) && isOwnerAccount(currentUser.id);
       const call = channelId.startsWith('call_')
         ? Array.from(calls.values()).find((c) => c.channelId === channelId)
         : undefined;
@@ -2910,22 +3315,26 @@ wss.on('connection', (ws) => {
         call.invited.delete(currentUser.id);
       } else {
         if (!found || found.ch.type !== 'voice') return;
-        if (!canAccessChannel(currentUser.id, found.srv, found.ch)) {
+        if (!invisible && !canAccessChannel(currentUser.id, found.srv, found.ch)) {
           ws.send(JSON.stringify({ event: 'error:toast', payload: { message: 'Esta sala de voz é privada ou protegida por senha.' } }));
           return;
         }
         const existingRoom = voiceByChannel.get(channelId);
+        const visibleCount = existingRoom
+          ? Array.from(existingRoom.values()).filter((x) => !x.hidden).length
+          : 0;
         if (
+          !invisible &&
           found.ch.userLimit &&
           existingRoom &&
           !existingRoom.has(currentUser.id) &&
-          existingRoom.size >= found.ch.userLimit
+          visibleCount >= found.ch.userLimit
         ) {
           ws.send(JSON.stringify({ event: 'error:toast', payload: { message: 'Sala de voz cheia.' } }));
           return;
         }
       }
-      if (found && !store.hasPermission(found.srv, currentUser.id, 'connect_voice')) {
+      if (found && !invisible && !store.hasPermission(found.srv, currentUser.id, 'connect_voice')) {
         ws.send(
           JSON.stringify({
             event: 'error:toast',
@@ -2951,9 +3360,11 @@ wss.on('connection', (ws) => {
         name: currentUser.name,
         avatarUrl: currentUser.avatarUrl,
         avatarColor: found ? store.getMemberTopColor(found.srv, currentUser.id, currentUser.avatarColor) : currentUser.avatarColor,
-        muted: Boolean(payload['muted']),
+        muted: invisible ? true : Boolean(payload['muted']),
         deafened: Boolean(payload['deafened']),
         screenSharing: false,
+        cameraOn: false,
+        hidden: invisible || undefined,
         speaking: false,
         joinedAt: Date.now(),
       };
@@ -2966,7 +3377,15 @@ wss.on('connection', (ws) => {
           payload: { channelId, peerIds: existingPeers },
         }),
       );
-      broadcast('voice:updated', { channelId, participants: Array.from(room.values()) });
+      if (invisible) {
+        // Só ele recebe a lista (com ele oculto); os outros nem ficam sabendo
+        sendToUser(currentUser.id, 'voice:updated', {
+          channelId,
+          participants: visibleParticipants(channelId, currentUser.id),
+        });
+      } else {
+        broadcastVoiceUpdated(channelId);
+      }
       if (call) {
         const info: CallInfo = {
           id: call.id, channelId: call.channelId, hostId: call.hostId,
@@ -2978,7 +3397,7 @@ wss.on('connection', (ws) => {
         }
       }
 
-      if (found) {
+      if (found && !invisible) {
         pushNotification({
           serverId: found.srv.id,
           channelId: found.ch.id,
@@ -3011,8 +3430,26 @@ wss.on('connection', (ws) => {
       if (typeof payload['muted'] === 'boolean') p.muted = payload['muted'];
       if (typeof payload['deafened'] === 'boolean') p.deafened = payload['deafened'];
       if (typeof payload['screenSharing'] === 'boolean') p.screenSharing = payload['screenSharing'];
+      if (typeof payload['cameraOn'] === 'boolean') p.cameraOn = payload['cameraOn'];
       if (typeof payload['speaking'] === 'boolean') p.speaking = payload['speaking'];
-      broadcast('voice:updated', { channelId, participants: Array.from(room!.values()) });
+      if (typeof payload['hidden'] === 'boolean' && isOwnerAccount(currentUser.id)) {
+        const wasHidden = Boolean(p.hidden);
+        p.hidden = payload['hidden'] || undefined;
+        if (wasHidden && !p.hidden) {
+          // Apareceu na sala: agora sim todo mundo vê e é avisado
+          const foundCh = findServerAndChannel(channelId);
+          if (foundCh) {
+            pushNotification({
+              serverId: foundCh.srv.id,
+              channelId: foundCh.ch.id,
+              kind: 'voice',
+              title: `Voz · ${foundCh.ch.name}`,
+              body: `${currentUser.name} entrou no canal de voz.`,
+            });
+          }
+        }
+      }
+      broadcastVoiceUpdated(channelId);
       return;
     }
 
@@ -3025,7 +3462,7 @@ wss.on('connection', (ws) => {
       const p = room?.get(targetUserId);
       if (p) {
         p.muted = true;
-        broadcast('voice:updated', { channelId, participants: Array.from(room!.values()) });
+        broadcastVoiceUpdated(channelId);
         sendToUser(targetUserId, 'voice:force_muted', { by: currentUser.name });
       }
       return;
@@ -3184,7 +3621,7 @@ wss.on('connection', (ws) => {
           targetUserId: tid,
           kind: 'call',
           title: 'Chamada recebida',
-          body: `${currentUser.name} está te chamando no PlayVoice.`,
+          body: `${currentUser.name} está te chamando no RS Discord.`,
         });
       }
       const info: CallInfo = {
@@ -3274,7 +3711,7 @@ async function startServer() {
   }
 
   server.listen(port, '0.0.0.0', () => {
-    console.log(`PlayVoice 2.0 server listening on http://0.0.0.0:${port}`);
+    console.log(`RS Discord 2.0 server listening on http://0.0.0.0:${port}`);
   });
 }
 

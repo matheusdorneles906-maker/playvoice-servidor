@@ -6,7 +6,9 @@ import {
   Home,
   Lock,
   Menu,
+  Moon,
   Search,
+  Sun,
   Settings,
   UserRound,
   Users,
@@ -270,7 +272,7 @@ export default function App() {
     (window as any).__pvToggleMute = () => voice.toggleMute();
     if (!bridge) return;
     if (voice.activeChannelId) {
-      bridge.startCallService(activeCall ? 'Chamada PlayVoice' : 'Sala de voz', voice.muted);
+      bridge.startCallService(activeCall ? 'Chamada RS Discord' : 'Sala de voz', voice.muted);
     } else {
       bridge.stopCallService();
     }
@@ -471,7 +473,7 @@ export default function App() {
           setSessionToken(null);
           setCurrentUserId(null);
           if (event === 'account:banned') {
-            addToast(String(payload['error'] || 'Sua conta foi banida do PlayVoice.'), 'error');
+            addToast(String(payload['error'] || 'Sua conta foi banida do RS Discord.'), 'error');
           }
           return;
         }
@@ -736,7 +738,7 @@ export default function App() {
           const prefs = personalizationRef.current.notifications;
           if (prefs.calls && prefs.sound) playNotificationChime();
           if (prefs.vibrate) nativeBridge()?.vibrate(400);
-          sendDesktopNotification('Chamada recebida', `${fromUser.name} está te chamando no PlayVoice.`, call.id);
+          sendDesktopNotification('Chamada recebida', `${fromUser.name} está te chamando no RS Discord.`, call.id);
           return;
         }
 
@@ -988,10 +990,10 @@ export default function App() {
     return (
       <div className="h-screen w-screen bg-[#0B0D12] flex items-center justify-center">
         <div className="text-center space-y-3">
-          <div className="h-12 w-12 rounded-xl bg-[#4F7CFF] text-white font-display font-bold text-lg flex items-center justify-center mx-auto">
+          <div className="h-12 w-12 rounded-xl bg-[#71717A] text-white font-display font-bold text-lg flex items-center justify-center mx-auto">
             ▶
           </div>
-          <p className="text-sm text-[#8B95A7]">Conectando ao PlayVoice…</p>
+          <p className="text-sm text-[#8B95A7]">Conectando ao RS Discord…</p>
         </div>
       </div>
     );
@@ -1006,7 +1008,7 @@ export default function App() {
     return (
       <div className="h-screen w-screen bg-[#0B0D12] flex items-center justify-center">
         <div className="text-center space-y-3">
-          <div className="h-12 w-12 rounded-xl bg-[#4F7CFF] text-white font-display font-bold text-lg flex items-center justify-center mx-auto">
+          <div className="h-12 w-12 rounded-xl bg-[#71717A] text-white font-display font-bold text-lg flex items-center justify-center mx-auto">
             ▶
           </div>
           <p className="text-sm text-[#8B95A7]">Carregando seus servidores…</p>
@@ -1148,8 +1150,8 @@ export default function App() {
 
       {/* Main Content Area */}
       <main className="relative z-10 flex-1 flex flex-col min-w-0 h-full bg-[#161A23] pb-[calc(var(--pv-bottomnav-h)+env(safe-area-inset-bottom))] md:pb-0">
-        <header className="h-14 px-4 border-b border-white/[0.06] flex items-center justify-between gap-4 shrink-0 bg-[#161A23]">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <header className="pv-header h-14 px-4 border-b border-white/[0.06] flex items-center justify-between gap-4 shrink-0 bg-[#161A23]">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
@@ -1163,10 +1165,10 @@ export default function App() {
             ) : (
               <Hash className="h-4.5 w-4.5 text-[#6B7689] shrink-0" />
             )}
-            <h1 className="font-display font-semibold text-[15px] text-white whitespace-nowrap shrink-0 flex items-center gap-1.5">
+            <h1 className="font-display font-semibold text-[15px] text-white truncate min-w-0 flex items-center gap-1.5">
               {activeChannel.name}
               {(activeChannel.isPrivate || activeChannel.hasPassword) && (
-                <Lock className="h-3.5 w-3.5 text-amber-400" />
+                <Lock className="h-3.5 w-3.5 text-zinc-300" />
               )}
             </h1>
             {activeChannel.topic && (
@@ -1277,8 +1279,23 @@ export default function App() {
 
             <button
               type="button"
+              onClick={() =>
+                setPersonalization({
+                  ...personalization,
+                  appearance: personalization.appearance === 'light' ? 'dark' : 'light',
+                })
+              }
+              title={personalization.appearance === 'light' ? 'Modo escuro (preto)' : 'Modo claro (branco)'}
+              aria-label={personalization.appearance === 'light' ? 'Ativar modo escuro' : 'Ativar modo claro'}
+              className="p-2 rounded-lg text-[#94A3B8] hover:text-white hover:bg-white/[0.06] transition-colors"
+            >
+              {personalization.appearance === 'light' ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
+            </button>
+
+            <button
+              type="button"
               onClick={() => setSettingsTab('aparencia')}
-              title="Configurações do PlayVoice"
+              title="Configurações do RS Discord"
               className="p-2 rounded-lg text-[#94A3B8] hover:text-white hover:bg-white/[0.06] transition-colors"
             >
               <Settings className="h-4 w-4" />
@@ -1318,6 +1335,13 @@ export default function App() {
               onToggleMute={voice.toggleMute}
               onToggleDeafen={voice.toggleDeafen}
               onToggleScreenShare={voice.toggleScreenShare}
+              cameraOn={voice.cameraOn}
+              facingMode={voice.facingMode}
+              videoQuality={voice.videoQuality}
+              localVideoStream={voice.localVideoStream}
+              onToggleCamera={voice.toggleCamera}
+              onFlipCamera={voice.flipCamera}
+              onVideoQuality={voice.setVideoQuality}
               onChangeNoiseSuppression={(v) => {
                 voice.setNoiseSuppression(v);
                 setPersonalization({ ...personalization, noiseSuppression: v });
@@ -1429,6 +1453,32 @@ export default function App() {
                   users={users}
                   onlineUserIds={onlineUserIds}
                   canManageRoles={canManageRoles}
+                  viewerId={currentUser.id}
+                  viewerIsOwner={Boolean(currentUser.isOwner)}
+                  viewerIsAdmin={Boolean(currentUser.isAdmin)}
+                  onToggleBan={async (member, ban) => {
+                    const res = await fetch(apiUrl(ban ? '/api/owner/ban' : '/api/owner/unban'), {
+                      method: 'POST',
+                      headers: apiHeaders,
+                      body: JSON.stringify({ userId: member.id }),
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok) {
+                      addToast(data.error || 'Não foi possível ' + (ban ? 'banir.' : 'desbanir.'), 'error');
+                      return;
+                    }
+                    setUsers((prev) =>
+                      prev.map((u) =>
+                        u.id === member.id
+                          ? { ...u, banned: ban, isAdmin: ban ? false : u.isAdmin, banReason: undefined }
+                          : u,
+                      ),
+                    );
+                    addToast(
+                      ban ? `🚫 ${member.name} foi banido do RS Discord.` : `✅ ${member.name} foi desbanido.`,
+                      'success',
+                    );
+                  }}
                   onToggleMemberRole={async (memberId, roleId, assign) => {
                     const res = await fetch(apiUrl(`/api/servers/${activeServer.id}/members/${memberId}/roles`),
                       {
@@ -1613,6 +1663,15 @@ export default function App() {
               body: JSON.stringify({ enabled }),
             });
           }}
+          onUpdateBot={async (botId, patch) => {
+            const res = await fetch(apiUrl(`/api/servers/${activeServer.id}/bots/${botId}`), {
+              method: 'PATCH',
+              headers: apiHeaders,
+              body: JSON.stringify(patch),
+            });
+            if (res.ok) addToast('Guardião atualizado! 🛡️', 'success');
+            else addToast('Não foi possível atualizar o Guardião.', 'error');
+          }}
           onDeleteBot={async (botId) => {
             const res = await fetch(apiUrl(`/api/servers/${activeServer.id}/bots/${botId}`), {
               method: 'DELETE',
@@ -1695,9 +1754,9 @@ export default function App() {
           onSave={async (data: {
             name: string;
             handle: string;
-            avatarColor: string;
-            status: MemberStatus;
-            activity: string;
+            bio: string;
+            bannerUrl?: string;
+            removeBanner?: boolean;
           }) => {
             const res = await fetch(apiUrl('/api/profile'), {
               method: 'POST',
@@ -1713,7 +1772,7 @@ export default function App() {
 
 
       {/* Navegação inferior (celular) */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-[55] pv-glass border-t border-white/[0.08] grid grid-cols-5 pb-[env(safe-area-inset-bottom)]">
+      <nav className="pv-bottomnav md:hidden fixed bottom-[calc(10px+env(safe-area-inset-bottom))] inset-x-3 z-[55] pv-glass border border-white/[0.1] grid grid-cols-5 gap-1 p-1.5">
         {[
           { id: 'home', label: 'Início', icon: Home, active: !rightPanel, onClick: () => { setRightPanel(null); setMobileMenuOpen(true); } },
           { id: 'friends', label: 'Amigos', icon: UserRound, active: rightPanel === 'friends', onClick: () => setRightPanel('friends') },
@@ -1725,7 +1784,7 @@ export default function App() {
             key={id}
             type="button"
             onClick={onClick}
-            className={`relative flex flex-col items-center gap-0.5 py-2.5 text-[10px] font-medium ${active ? 'text-white' : 'text-[#8B95A7]'}`}
+            className={`relative flex flex-col items-center gap-0.5 py-2 text-[10px] font-semibold transition-all ${active ? 'pv-nav-active' : 'text-[#8B95A7]'}`}
           >
             <Icon className="h-5 w-5" />
             {label}
@@ -1792,6 +1851,15 @@ export default function App() {
         onToggleMute={voice.toggleMute}
         onToggleDeafen={voice.toggleDeafen}
         onAddFriend={(userId) => startCall([userId])}
+        cameraOn={voice.cameraOn}
+        screenSharing={voice.screenSharing}
+        facingMode={voice.facingMode}
+        localVideoStream={voice.localVideoStream}
+        localScreenStream={voice.localScreenStream}
+        remoteVideos={voice.remoteVideos}
+        onToggleCamera={voice.toggleCamera}
+        onFlipCamera={voice.flipCamera}
+        onToggleScreenShare={voice.toggleScreenShare}
       />
 
       {passwordPrompt && (
@@ -1804,7 +1872,7 @@ export default function App() {
             className="w-full max-w-sm pv-glass rounded-3xl p-6 space-y-4 pv-rise"
           >
             <div className="flex items-center gap-2.5">
-              <span className="h-11 w-11 rounded-2xl bg-amber-400/15 text-amber-300 flex items-center justify-center">
+              <span className="h-11 w-11 rounded-2xl bg-zinc-300/15 text-zinc-200 flex items-center justify-center">
                 <Lock className="h-5 w-5" />
               </span>
               <div>
@@ -1818,13 +1886,13 @@ export default function App() {
               onChange={(e) => setPasswordInput(e.target.value)}
               placeholder="Digite a senha da sala"
               autoFocus
-              className="w-full bg-[#11141B] border border-white/[0.12] rounded-xl px-3.5 py-3 text-sm text-white focus:outline-none focus:border-[#4F7CFF]"
+              className="w-full bg-[#11141B] border border-white/[0.12] rounded-xl px-3.5 py-3 text-sm text-white focus:outline-none focus:border-[#71717A]"
             />
             <div className="flex gap-2">
               <button type="button" onClick={() => setPasswordPrompt(null)} className="flex-1 py-2.5 rounded-xl bg-white/[0.07] text-sm text-white">
                 Cancelar
               </button>
-              <button type="submit" className="flex-1 py-2.5 rounded-xl bg-[#4F7CFF] text-white text-sm font-semibold">
+              <button type="submit" className="flex-1 py-2.5 rounded-xl bg-[#71717A] text-white text-sm font-semibold">
                 Entrar
               </button>
             </div>

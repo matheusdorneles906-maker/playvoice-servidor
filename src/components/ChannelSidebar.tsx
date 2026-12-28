@@ -132,7 +132,7 @@ export function ChannelSidebar({
                   setMenuOpen(false);
                   onOpenServerSettings('invites');
                 }}
-                className="w-full flex items-center justify-between px-2.5 py-2 rounded-md text-[#4F7CFF] hover:bg-white/[0.06] transition-colors"
+                className="w-full flex items-center justify-between px-2.5 py-2 rounded-md text-[#71717A] hover:bg-white/[0.06] transition-colors"
               >
                 <span>Convidar amigos</span>
                 <UserPlus className="h-4 w-4" />
@@ -199,15 +199,15 @@ export function ChannelSidebar({
                     key={ch.id}
                     type="button"
                     onClick={() => onSelectChannel(ch)}
-                    className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-sm transition-colors ${
+                    className={`w-full flex items-center gap-2 px-3 py-2 rounded-xl text-sm transition-all ${
                       active
-                        ? 'bg-white/[0.09] text-white font-medium'
-                        : 'text-[#94A3B8] hover:text-[#E6E9F0] hover:bg-white/[0.04]'
+                        ? 'pv-channel-active'
+                        : 'text-[#94A3B8] hover:text-[#E6E9F0] hover:bg-white/[0.05]'
                     }`}
                   >
                     <Hash className="h-4 w-4 text-[#6B7689] shrink-0" />
                     <span className="truncate flex-1 text-left">{ch.name}</span>
-                    {(ch.isPrivate || ch.hasPassword) && <Lock className="h-3.5 w-3.5 text-amber-400 shrink-0" />}
+                    {(ch.isPrivate || ch.hasPassword) && <Lock className="h-3.5 w-3.5 text-zinc-300 shrink-0" />}
                     {(unreadByChannel[ch.id] || 0) > 0 && !active && (
                       <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center shrink-0">
                         {unreadByChannel[ch.id] > 9 ? '9+' : unreadByChannel[ch.id]}
@@ -256,10 +256,10 @@ export function ChannelSidebar({
                         onSelectChannel(ch);
                         if (!connectedHere) onJoinVoice(ch.id);
                       }}
-                      className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md text-sm transition-colors ${
+                      className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-sm transition-all ${
                         active || connectedHere
-                          ? 'bg-white/[0.08] text-white font-medium'
-                          : 'text-[#94A3B8] hover:text-[#E6E9F0] hover:bg-white/[0.04]'
+                          ? 'pv-channel-active'
+                          : 'text-[#94A3B8] hover:text-[#E6E9F0] hover:bg-white/[0.05]'
                       }`}
                     >
                       <span className="flex items-center gap-2 min-w-0">
@@ -269,7 +269,7 @@ export function ChannelSidebar({
                           }`}
                         />
                         <span className="truncate">{ch.name}</span>
-                        {(ch.isPrivate || ch.hasPassword) && <Lock className="h-3.5 w-3.5 text-amber-400 shrink-0" />}
+                        {(ch.isPrivate || ch.hasPassword) && <Lock className="h-3.5 w-3.5 text-zinc-300 shrink-0" />}
                       </span>
                       {(participants.length > 0 || ch.userLimit) && (
                         <span className="text-[11px] font-mono tabular-nums text-[#6B7689] shrink-0">

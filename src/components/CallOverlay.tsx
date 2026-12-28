@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
-import { HeadphoneOff, Headphones, Mic, MicOff, Phone, PhoneOff, UserPlus } from 'lucide-react';
+import { HeadphoneOff, Headphones, Mic, MicOff, MonitorUp, Phone, PhoneOff, SwitchCamera, UserPlus, Video, VideoOff } from 'lucide-react';
 import type { CallInfo, UserProfile, VoiceParticipant } from '../../shared/types';
 import { Avatar } from './Avatar';
 import { VerifiedBadge } from './VerifiedBadge';
+import { VideoTile } from './VoiceStage';
+import type { RemoteScreenStream } from '../hooks/useWebRTCVoice';
 
 interface CallOverlayProps {
   incoming: { call: CallInfo; fromUser: UserProfile } | null;
@@ -19,6 +21,15 @@ interface CallOverlayProps {
   onToggleMute: () => void;
   onToggleDeafen: () => void;
   onAddFriend: (userId: string) => void;
+  cameraOn?: boolean;
+  screenSharing?: boolean;
+  facingMode?: 'user' | 'environment';
+  localVideoStream?: MediaStream | null;
+  localScreenStream?: MediaStream | null;
+  remoteVideos?: RemoteScreenStream[];
+  onToggleCamera?: () => void;
+  onFlipCamera?: () => void;
+  onToggleScreenShare?: () => void;
 }
 
 function formatDuration(ms: number): string {
@@ -56,7 +67,7 @@ export function CallOverlay(props: CallOverlayProps) {
 
             </div>
             <p className="text-sm text-[#94A3B8] mt-1">
-              {incoming.call.group ? 'Chamada em grupo no PlayVoice…' : 'Chamando no PlayVoice…'}
+              {incoming.call.group ? 'Chamada em grupo no RS Discord…' : 'Chamando no RS Discord…'}
             </p>
           </div>
           <div className="flex items-center justify-center gap-6">
@@ -106,6 +117,19 @@ export function CallOverlay(props: CallOverlayProps) {
           </div>
         </div>
 
+        {(() => {
+          const sharer = props.participants.find((x) => x.screenSharing);
+          if (!sharer) return null;
+          const stream = sharer.userId === props.currentUserId
+            ? props.localScreenStream
+            : props.remoteVideos?.find((x) => x.userId === sharer.userId)?.stream;
+          return stream ? (
+            <div className="space-y-1.5">
+              <div className="text-xs font-semibold text-zinc-300 text-center">🖥️ {sharer.userId === props.currentUserId ? 'Você está compartilhando a tela' : `${sharer.name} está compartilhando a tela`}</div>
+              <VideoTile stream={stream} label={`Tela de ${sharer.name}`} />
+            </div>
+          ) : null;
+        })()}
         <div className="grid grid-cols-2 gap-3">
           {props.participants.map((p) => {
             const u = byId.get(p.userId);
@@ -116,7 +140,15 @@ export function CallOverlay(props: CallOverlayProps) {
                   p.speaking ? 'border-emerald-400/70 bg-emerald-400/10' : 'border-white/[0.08] bg-white/[0.04]'
                 }`}
               >
-                <Avatar name={p.name} src={p.avatarUrl} color={p.avatarColor} size="lg" speaking={p.speaking} />
+                {(() => {
+                  const isSelf = p.userId === props.currentUserId;
+                  const vStream = isSelf
+                    ? props.cameraOn ? props.localVideoStream : null
+                    : p.cameraOn ? props.remoteVideos?.find((x) => x.userId === p.userId)?.stream : null;
+                  return vStream
+                    ? <VideoTile stream={vStream} label={isSelf ? 'Você 📹' : `${p.name} 📹`} mirror={isSelf && props.facingMode === 'user'} />
+                    : <Avatar name={p.name} src={p.avatarUrl} color={p.avatarColor} size="lg" speaking={p.speaking} />;
+                })()}
                 <div className="text-sm font-medium text-white flex items-center gap-1 truncate max-w-full">
                   {p.name}
                   {u?.verified && <VerifiedBadge size={14} />}
@@ -134,7 +166,7 @@ export function CallOverlay(props: CallOverlayProps) {
                   </span>
                 ) : (
                   <span className="text-[11px] text-[#8B95A7] h-4">
-                    {p.muted ? 'Microfone mutado' : 'Conectado'}
+                    {p.screenSharing ? '🖥️ Compartilhando a tela' : p.cameraOn ? '📹 Câmera ligada' : p.muted ? 'Microfone mutado' : 'Conectado'}
                   </span>
                 )}
               </div>
@@ -174,7 +206,7 @@ export function CallOverlay(props: CallOverlayProps) {
           </div>
         )}
 
-        <div className="flex items-center justify-center gap-3">
+        <div className="flex flex-wrap items-center justify-center gap-3">
           <button
             type="button"
             onClick={props.onToggleMute}
@@ -190,6 +222,30 @@ export function CallOverlay(props: CallOverlayProps) {
             className={`h-14 w-14 rounded-full flex items-center justify-center ${props.deafened ? 'bg-rose-500 text-white' : 'bg-white/[0.1] text-white'}`}
           >
             {props.deafened ? <HeadphoneOff className="h-6 w-6" /> : <Headphones className="h-6 w-6" />}
+          </button>
+          <button
+            type="button"
+            onClick={props.onToggleCamera}
+            title={props.cameraOn ? 'Desligar câmera' : 'Ligar câmera (vídeo)'}
+            aria-label={props.cameraOn ? 'Desligar câmera' : 'Ligar câmera'}
+            className={`h-14 w-14 rounded-full flex items-center justify-center ${props.cameraOn ? 'bg-emerald-500 text-white' : 'bg-white/[0.1] text-white'}`}
+          >
+            {props.cameraOn ? <Video className="h-6 w-6" /> : <VideoOff className="h-6 w-6" />}
+          </button>
+          {props.cameraOn && (
+            <button type="button" onClick={props.onFlipCamera} title="Virar câmera" aria-label="Virar câmera"
+              className="h-14 w-14 rounded-full bg-white/[0.1] text-white flex items-center justify-center">
+              <SwitchCamera className="h-6 w-6" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={props.onToggleScreenShare}
+            title={props.screenSharing ? 'Parar compartilhamento de tela' : 'Compartilhar tela'}
+            aria-label={props.screenSharing ? 'Parar compartilhamento de tela' : 'Compartilhar tela'}
+            className={`h-14 w-14 rounded-full flex items-center justify-center ${props.screenSharing ? 'bg-[#71717A] text-white' : 'bg-white/[0.1] text-white'}`}
+          >
+            <MonitorUp className="h-6 w-6" />
           </button>
           <button
             type="button"

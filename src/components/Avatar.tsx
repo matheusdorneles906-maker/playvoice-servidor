@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import type { MemberStatus } from '../../shared/types';
 
-// Sem selo de verificado no PlayVoice: nem sobre a foto, nem ao lado do
-// nome. O selo azul só aparece no app PLAYVOICE ADMIN.
+// Sem selo de verificado no RS Discord: nem sobre a foto, nem ao lado do
+// nome. O selo azul só aparece no app RS DISCORD ADMIN.
 interface AvatarProps {
   name: string;
   src?: string;
@@ -23,8 +23,8 @@ const SIZE_MAP = {
 
 const DOT_COLOR: Record<MemberStatus, string> = {
   online: 'bg-emerald-500',
-  playing: 'bg-[#4F7CFF]',
-  idle: 'bg-amber-500',
+  playing: 'bg-[#71717A]',
+  idle: 'bg-zinc-100',
   dnd: 'bg-rose-500',
   offline: 'bg-slate-500',
   invisible: 'bg-slate-500',
@@ -33,7 +33,7 @@ const DOT_COLOR: Record<MemberStatus, string> = {
 export function Avatar({
   name,
   src,
-  color = '#4F7CFF',
+  color = '#71717A',
   size = 'md',
   status,
   speaking,

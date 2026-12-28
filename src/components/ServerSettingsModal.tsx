@@ -31,6 +31,7 @@ interface ServerSettingsModalProps {
     responseTemplate: string;
   }) => Promise<void>;
   onToggleBot: (botId: string, enabled: boolean) => Promise<void>;
+  onUpdateBot?: (botId: string, patch: Record<string, unknown>) => Promise<void>;
   onDeleteBot: (botId: string) => Promise<void>;
   onCreateInvite: () => Promise<void>;
   onDeleteChannel: (channelId: string) => Promise<void>;
@@ -44,7 +45,7 @@ interface ServerSettingsModalProps {
   onToast: (message: string, kind?: 'info' | 'error' | 'success') => void;
 }
 
-const COLORS = ['#4F7CFF', '#22C55E', '#F59E0B', '#EF4444', '#8B5CF6', '#EC4899', '#14B8A6'];
+const COLORS = ['#3F3F46', '#52525B', '#71717A', '#27272A', '#18181B', '#A1A1AA'];
 const ALL_PERMS: PermissionKey[] = [
   'admin',
   'manage_channels',
@@ -69,6 +70,7 @@ export function ServerSettingsModal({
   onDeleteRole,
   onCreateBot,
   onToggleBot,
+  onUpdateBot,
   onDeleteBot,
   onCreateInvite,
   onDeleteChannel,
@@ -96,7 +98,7 @@ export function ServerSettingsModal({
 
   // Role form
   const [roleName, setRoleName] = useState('');
-  const [roleColor, setRoleColor] = useState('#4F7CFF');
+  const [roleColor, setRoleColor] = useState('#71717A');
   const [rolePerms, setRolePerms] = useState<PermissionKey[]>(['send_messages', 'connect_voice']);
 
   // Bot form
@@ -157,7 +159,7 @@ export function ServerSettingsModal({
               onClick={() => setTab(id)}
               className={`flex items-center gap-2 px-3.5 py-2.5 text-xs font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 ${
                 tab === id
-                  ? 'border-[#4F7CFF] text-white'
+                  ? 'border-[#71717A] text-white'
                   : 'border-transparent text-[#8B95A7] hover:text-white'
               }`}
             >
@@ -178,14 +180,14 @@ export function ServerSettingsModal({
               <div className="space-y-3">
                 <label className="block space-y-1.5">
                   <span className="text-xs text-[#94A3B8]">Nome do servidor</span>
-                  <input value={srvName} onChange={(e) => setSrvName(e.target.value)} disabled={!canEditServer} className="w-full bg-[#11141B] border border-white/[0.1] rounded-lg px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-[#4F7CFF] disabled:opacity-60" />
+                  <input value={srvName} onChange={(e) => setSrvName(e.target.value)} disabled={!canEditServer} className="w-full bg-[#11141B] border border-white/[0.1] rounded-lg px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-[#71717A] disabled:opacity-60" />
                 </label>
                 <label className="block space-y-1.5">
                   <span className="text-xs text-[#94A3B8]">Descrição</span>
-                  <input value={srvDesc} onChange={(e) => setSrvDesc(e.target.value)} disabled={!canEditServer} className="w-full bg-[#11141B] border border-white/[0.1] rounded-lg px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-[#4F7CFF] disabled:opacity-60" />
+                  <input value={srvDesc} onChange={(e) => setSrvDesc(e.target.value)} disabled={!canEditServer} className="w-full bg-[#11141B] border border-white/[0.1] rounded-lg px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-[#71717A] disabled:opacity-60" />
                 </label>
                 <div className="grid grid-cols-2 gap-2">
-                  <button type="button" disabled={!canEditServer} onClick={() => setSrvPublic(false)} className={`flex items-center gap-2 p-3 rounded-xl border text-left ${!srvPublic ? 'border-[#4F7CFF] bg-[#4F7CFF]/10 text-white' : 'border-white/[0.08] text-[#94A3B8]'}`}>
+                  <button type="button" disabled={!canEditServer} onClick={() => setSrvPublic(false)} className={`flex items-center gap-2 p-3 rounded-xl border text-left ${!srvPublic ? 'border-[#71717A] bg-[#71717A]/10 text-white' : 'border-white/[0.08] text-[#94A3B8]'}`}>
                     <Lock className="h-4 w-4" /><span className="text-xs font-medium">Privado</span>
                   </button>
                   <button type="button" disabled={!canEditServer} onClick={() => setSrvPublic(true)} className={`flex items-center gap-2 p-3 rounded-xl border text-left ${srvPublic ? 'border-emerald-500 bg-emerald-500/10 text-white' : 'border-white/[0.08] text-[#94A3B8]'}`}>
@@ -208,7 +210,7 @@ export function ServerSettingsModal({
                         if (f) await onUpdateServer?.({ coverUrl: await fileToResizedDataUrl(f, 1200, 0.85) });
                       }} />
                     </label>
-                    <button type="button" onClick={() => onUpdateServer?.({ name: srvName.trim(), description: srvDesc.trim(), isPublic: srvPublic })} className="px-4 py-2 rounded-lg bg-[#4F7CFF] text-white text-xs font-semibold">
+                    <button type="button" onClick={() => onUpdateServer?.({ name: srvName.trim(), description: srvDesc.trim(), isPublic: srvPublic })} className="px-4 py-2 rounded-lg bg-[#71717A] text-white text-xs font-semibold">
                       Salvar servidor
                     </button>
                   </div>
@@ -227,7 +229,7 @@ export function ServerSettingsModal({
                         {member.name}
                         {member.verified && <VerifiedBadge size={13} />}
 
-                        {mid === server.ownerId && <span className="text-[10px] text-amber-300 font-bold">CRIADOR DO SERVIDOR</span>}
+                        {mid === server.ownerId && <span className="text-[10px] text-zinc-200 font-bold">CRIADOR DO SERVIDOR</span>}
                       </span>
                       {canEditServer && mid !== server.ownerId && mid !== currentUserId && (
                         <>
@@ -310,7 +312,7 @@ export function ServerSettingsModal({
                       value={roleName}
                       onChange={(e) => setRoleName(e.target.value)}
                       placeholder="Nome do cargo (ex.: Capitão)"
-                      className="bg-[#11141B] border border-white/[0.1] rounded-lg px-3 py-2 text-sm text-white placeholder-[#6B7689] focus:outline-none focus:border-[#4F7CFF]"
+                      className="bg-[#11141B] border border-white/[0.1] rounded-lg px-3 py-2 text-sm text-white placeholder-[#6B7689] focus:outline-none focus:border-[#71717A]"
                     />
                     <div className="flex items-center gap-2">
                       {COLORS.map((c) => (
@@ -336,7 +338,7 @@ export function ServerSettingsModal({
                           type="checkbox"
                           checked={rolePerms.includes(p)}
                           onChange={() => togglePerm(p)}
-                          className="accent-[#4F7CFF] h-3.5 w-3.5"
+                          className="accent-[#71717A] h-3.5 w-3.5"
                         />
                         <span>{PERMISSION_LABELS[p]}</span>
                       </label>
@@ -354,7 +356,7 @@ export function ServerSettingsModal({
                       });
                       setRoleName('');
                     }}
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#4F7CFF] hover:bg-[#628BFF] text-white text-xs font-medium"
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#71717A] hover:bg-[#628BFF] text-white text-xs font-medium"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     <span>Criar cargo</span>
@@ -381,9 +383,9 @@ export function ServerSettingsModal({
               {canManageBots && (
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mb-3">
                   {[
-                    { preset: 'music', name: 'DJ PlayVoice', desc: 'Música e fila do Spotify (/play, /skip…)', color: '#1DB954' },
-                    { preset: 'games', name: 'Juiz', desc: 'Dados, sorteios, times e enquetes (/dado…)', color: '#4F7CFF' },
-                    { preset: 'moderation', name: 'Guardião', desc: 'Avisos e ajuda de comandos (/ajuda…)', color: '#F59E0B' },
+                    { preset: 'music', name: 'DJ RS Discord', desc: 'Música e fila do Spotify (/play, /skip…)', color: '#1DB954' },
+                    { preset: 'games', name: 'Juiz', desc: 'Dados, sorteios, times e enquetes (/dado…)', color: '#71717A' },
+                    { preset: 'moderation', name: 'Guardião', desc: 'Cuida das salas: detecta palavrão, apaga/avisa e registra ocorrência pro criador', color: '#F59E0B' },
                   ].map((p) => {
                     const already = server.bots.some((b) => b.type === p.preset);
                     return (
@@ -412,7 +414,7 @@ export function ServerSettingsModal({
                           className={`mt-2.5 w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium ${
                             already
                               ? 'bg-white/[0.05] text-[#6B7689] cursor-default'
-                              : 'bg-[#4F7CFF] hover:bg-[#628BFF] text-white'
+                              : 'bg-[#71717A] hover:bg-[#628BFF] text-white'
                           }`}
                         >
                           {already ? 'Já está no servidor' : 'Adicionar bot'}
@@ -438,12 +440,34 @@ export function ServerSettingsModal({
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
                           <span className="text-sm font-semibold text-white">{bot.name}</span>
-                          <span className="text-[10px] font-mono text-[#4F7CFF]">BOT</span>
+                          <span className="text-[10px] font-mono text-[#71717A]">BOT</span>
                         </div>
                         <p className="text-xs text-[#8B95A7] mt-0.5">{bot.description}</p>
                         <div className="text-[11px] font-mono text-[#C8D4F7] mt-1.5">
                           {bot.commands.map((c) => `/${c.name}`).join(' · ')}
                         </div>
+                        {bot.type === 'moderation' && (
+                          <div className="mt-2.5 space-y-1.5">
+                            <label className="block text-[11px] font-semibold text-zinc-200">
+                              🛡️ Ao detectar palavrão no chat:
+                            </label>
+                            <select
+                              value={bot.guardAction || 'delete_warn'}
+                              disabled={!canManageBots || !onUpdateBot}
+                              onChange={(e) => onUpdateBot?.(bot.id, { guardAction: e.target.value })}
+                              className="w-full bg-[#11141B] border border-white/[0.1] rounded-lg px-2.5 py-2 text-xs text-white focus:outline-none focus:border-zinc-300"
+                            >
+                              <option value="delete_warn">Apagar a mensagem e avisar na sala</option>
+                              <option value="warn">Só avisar na sala (mensagem fica)</option>
+                              <option value="delete">Apagar sem avisar na sala</option>
+                              <option value="record">Só registrar a ocorrência</option>
+                            </select>
+                            <p className="text-[10px] text-[#6B7689] leading-relaxed">
+                              Toda ocorrência fica registrada e o criador é avisado no app
+                              RS Discord Admin. O Guardião vigia o chat de texto das salas.
+                            </p>
+                          </div>
+                        )}
                       </div>
                     </div>
                     {canManageBots && (
@@ -482,28 +506,28 @@ export function ServerSettingsModal({
                       value={botName}
                       onChange={(e) => setBotName(e.target.value)}
                       placeholder="Nome do bot (ex.: Anfitrião)"
-                      className="bg-[#11141B] border border-white/[0.1] rounded-lg px-3 py-2 text-xs text-white placeholder-[#6B7689] focus:outline-none focus:border-[#4F7CFF]"
+                      className="bg-[#11141B] border border-white/[0.1] rounded-lg px-3 py-2 text-xs text-white placeholder-[#6B7689] focus:outline-none focus:border-[#71717A]"
                     />
                     <input
                       type="text"
                       value={botDesc}
                       onChange={(e) => setBotDesc(e.target.value)}
                       placeholder="Descrição curta"
-                      className="bg-[#11141B] border border-white/[0.1] rounded-lg px-3 py-2 text-xs text-white placeholder-[#6B7689] focus:outline-none focus:border-[#4F7CFF]"
+                      className="bg-[#11141B] border border-white/[0.1] rounded-lg px-3 py-2 text-xs text-white placeholder-[#6B7689] focus:outline-none focus:border-[#71717A]"
                     />
                     <input
                       type="text"
                       value={cmdName}
                       onChange={(e) => setCmdName(e.target.value)}
                       placeholder="Comando sem barra (ex.: regras)"
-                      className="bg-[#11141B] border border-white/[0.1] rounded-lg px-3 py-2 text-xs text-white placeholder-[#6B7689] focus:outline-none focus:border-[#4F7CFF]"
+                      className="bg-[#11141B] border border-white/[0.1] rounded-lg px-3 py-2 text-xs text-white placeholder-[#6B7689] focus:outline-none focus:border-[#71717A]"
                     />
                     <input
                       type="text"
                       value={cmdDesc}
                       onChange={(e) => setCmdDesc(e.target.value)}
                       placeholder="O que o comando faz"
-                      className="bg-[#11141B] border border-white/[0.1] rounded-lg px-3 py-2 text-xs text-white placeholder-[#6B7689] focus:outline-none focus:border-[#4F7CFF]"
+                      className="bg-[#11141B] border border-white/[0.1] rounded-lg px-3 py-2 text-xs text-white placeholder-[#6B7689] focus:outline-none focus:border-[#71717A]"
                     />
                   </div>
                   <input
@@ -511,7 +535,7 @@ export function ServerSettingsModal({
                     value={cmdTemplate}
                     onChange={(e) => setCmdTemplate(e.target.value)}
                     placeholder="Resposta (use {usuario}, {servidor} ou {arg})"
-                    className="w-full bg-[#11141B] border border-white/[0.1] rounded-lg px-3 py-2 text-xs text-white placeholder-[#6B7689] focus:outline-none focus:border-[#4F7CFF]"
+                    className="w-full bg-[#11141B] border border-white/[0.1] rounded-lg px-3 py-2 text-xs text-white placeholder-[#6B7689] focus:outline-none focus:border-[#71717A]"
                   />
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2">
@@ -544,7 +568,7 @@ export function ServerSettingsModal({
                         setCmdName('');
                         setCmdDesc('');
                       }}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#4F7CFF] hover:bg-[#628BFF] text-white text-xs font-medium"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#71717A] hover:bg-[#628BFF] text-white text-xs font-medium"
                     >
                       <Plus className="h-3.5 w-3.5" />
                       <span>Adicionar bot</span>
@@ -565,7 +589,7 @@ export function ServerSettingsModal({
                   <button
                     type="button"
                     onClick={onCreateInvite}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#4F7CFF] hover:bg-[#628BFF] text-white text-xs font-medium shrink-0"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#71717A] hover:bg-[#628BFF] text-white text-xs font-medium shrink-0"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     <span>Novo convite</span>
@@ -625,8 +649,8 @@ export function ServerSettingsModal({
                     <div className="min-w-0">
                       <div className="text-sm font-medium text-white truncate flex items-center gap-1.5">
                         {ch.name}
-                        {ch.isPrivate && <Lock className="h-3.5 w-3.5 text-amber-400" />}
-                        {ch.hasPassword && <span className="text-[10px] text-amber-300">senha</span>}
+                        {ch.isPrivate && <Lock className="h-3.5 w-3.5 text-zinc-300" />}
+                        {ch.hasPassword && <span className="text-[10px] text-zinc-200">senha</span>}
                       </div>
                       <div className="text-[11px] text-[#8B95A7]">
                         {ch.category}{ch.userLimit ? ` · limite ${ch.userLimit}` : ''}{ch.topic ? ` · ${ch.topic}` : ''}
@@ -672,7 +696,7 @@ export function ServerSettingsModal({
                     </label>
                     <label className="flex items-center justify-between gap-2 text-xs text-[#94A3B8] pt-5 cursor-pointer">
                       Sala privada
-                      <input type="checkbox" checked={chPrivate} onChange={(e) => setChPrivate(e.target.checked)} className="h-4 w-4 accent-[#4F7CFF]" />
+                      <input type="checkbox" checked={chPrivate} onChange={(e) => setChPrivate(e.target.checked)} className="h-4 w-4 accent-[#71717A]" />
                     </label>
                   </div>
                   {chPrivate && (
@@ -711,7 +735,7 @@ export function ServerSettingsModal({
                         isPrivate: chPrivate, ...(chPassword.trim() ? { password: chPassword.trim() } : {}),
                       });
                       setEditChannelId(null);
-                    }} className="px-4 py-2 rounded-lg bg-[#4F7CFF] text-white text-xs font-semibold">
+                    }} className="px-4 py-2 rounded-lg bg-[#71717A] text-white text-xs font-semibold">
                       Salvar sala
                     </button>
                     <button type="button" onClick={() => onUpdateChannel?.(editChannelId, { removePassword: true })} className="px-3 py-2 rounded-lg bg-white/[0.06] text-xs text-[#E6E9F0]">

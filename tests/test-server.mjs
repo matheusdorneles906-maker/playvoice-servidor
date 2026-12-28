@@ -117,7 +117,7 @@ try {
     if (!health) await sleep(500);
   }
   check('health responde', Boolean(health?.ok), JSON.stringify(health));
-  check('health é PlayVoice 2.0', health?.app === 'playvoice' && health?.version === '2.0.9');
+  check('health é PlayVoice 2.0', health?.app === 'playvoice' && health?.version === '2.2.0');
 
   // Criador: primeira conta (Matheus) nasce criador verificado
   const owner = await register('Matheus', 'matheus', 'matheus@teste.com');
@@ -301,6 +301,24 @@ try {
   a.send('rtc:offer', { toUserId: friendId, channelId: voiceChan.id, sdp: { type: 'offer', sdp: 'fake' } });
   const offer = await b.waitFor('rtc:offer');
   check('oferta WebRTC é repassada', offer.fromUserId === ownerId);
+
+  // Vídeo + tela: estado é transmitido pros outros participantes
+  b.clear();
+  a.send('voice:state', { cameraOn: true, screenSharing: false });
+  await sleep(300);
+  let upd = b.events.filter((e) => e.event === 'voice:updated').pop();
+  check('câmera ligada aparece pros outros', upd?.payload?.participants?.find((x) => x.userId === ownerId)?.cameraOn === true);
+  b.clear();
+  a.send('voice:state', { cameraOn: false, screenSharing: true });
+  await sleep(300);
+  upd = b.events.filter((e) => e.event === 'voice:updated').pop();
+  const me = upd?.payload?.participants?.find((x) => x.userId === ownerId);
+  check('compartilhando tela aparece pros outros', me?.screenSharing === true && me?.cameraOn === false);
+  b.clear();
+  a.send('voice:state', { cameraOn: false, screenSharing: false });
+  await sleep(300);
+  upd = b.events.filter((e) => e.event === 'voice:updated').pop();
+  check('desligar vídeo/tela limpa o estado', upd?.payload?.participants?.find((x) => x.userId === ownerId)?.screenSharing === false);
 
   a.close();
   b.close();

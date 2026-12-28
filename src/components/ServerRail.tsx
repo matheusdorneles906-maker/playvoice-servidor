@@ -30,11 +30,11 @@ function ServerIconButton({
       type="button"
       onClick={onClick}
       title={server.name}
-      className="group relative flex items-center justify-center w-full focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4F7CFF] rounded-lg"
+      className="group relative flex items-center justify-center w-full focus:outline-none focus-visible:ring-2 focus-visible:ring-[#71717A] rounded-lg"
     >
       <span
-        className={`absolute left-0 rounded-r-full bg-white transition-all duration-150 ${
-          active ? 'h-8 w-1' : 'h-0 w-1 group-hover:h-4'
+        className={`absolute left-0 rounded-r-full transition-all duration-200 ${
+          active ? 'h-9 w-1.5 bg-gradient-to-b from-zinc-300 to-zinc-300' : 'h-0 w-1 bg-white group-hover:h-4'
         }`}
       />
       {server.iconUrl && !imgErr ? (
@@ -43,18 +43,18 @@ function ServerIconButton({
           alt={server.name}
           referrerPolicy="no-referrer"
           onError={() => setImgErr(true)}
-          className={`h-11 w-11 object-cover transition-all duration-150 ${
+          className={`h-12 w-12 object-cover transition-all duration-200 ${
             active
-              ? 'rounded-xl ring-2 ring-[#4F7CFF]'
-              : 'rounded-[22px] group-hover:rounded-xl opacity-85 group-hover:opacity-100'
+              ? 'rounded-[18px] ring-2 ring-zinc-300 shadow-[0_10px_26px_rgba(255,255,255,0.5)]'
+              : 'rounded-full group-hover:rounded-[18px] opacity-85 group-hover:opacity-100'
           }`}
         />
       ) : (
         <span
-          className={`h-11 w-11 flex items-center justify-center font-display text-sm font-bold text-white transition-all duration-150 ${
+          className={`h-12 w-12 flex items-center justify-center font-display text-sm font-bold text-white transition-all duration-200 ${
             active
-              ? 'rounded-xl ring-2 ring-[#4F7CFF]'
-              : 'rounded-[22px] group-hover:rounded-xl opacity-90 group-hover:opacity-100'
+              ? 'rounded-[18px] ring-2 ring-zinc-300 shadow-[0_10px_26px_rgba(255,255,255,0.5)]'
+              : 'rounded-full group-hover:rounded-[18px] opacity-90 group-hover:opacity-100'
           }`}
           style={{ backgroundColor: server.iconColor }}
         >
@@ -78,16 +78,16 @@ export function ServerRail({
   return (
     <aside
       aria-label="Servidores"
-      className="flex flex-col items-center w-[68px] shrink-0 bg-[#0B0D12] border-r border-white/[0.06] py-3 gap-2.5 select-none"
+      className="flex flex-col items-center w-[74px] shrink-0 bg-[#0B0D12] border-r border-white/[0.06] py-3.5 gap-3 select-none"
     >
       {/* Brand mark */}
       <button
         type="button"
         onClick={() => servers[0] && onSelectServer(servers[0].id)}
-        title="PLAYVOICE 2.0"
-        className="h-11 w-11 rounded-xl overflow-hidden shrink-0 hover:opacity-90 transition-opacity"
+        title="RS Discord"
+        className="h-12 w-12 rounded-[18px] overflow-hidden shrink-0 pv-logo-glow hover:opacity-95 transition-opacity"
       >
-        <img src={playvoiceLogo} alt="PlayVoice" className="h-full w-full object-cover" />
+        <img src={playvoiceLogo} alt="RS Discord" className="h-full w-full object-cover" />
       </button>
 
       <div className="h-px w-7 bg-white/[0.08] my-0.5" />
@@ -107,7 +107,7 @@ export function ServerRail({
           type="button"
           onClick={onOpenCreateServer}
           title="Criar ou entrar em um servidor"
-          className="h-11 w-11 rounded-[22px] hover:rounded-xl bg-[#161A23] hover:bg-[#4F7CFF] text-[#94A3B8] hover:text-white flex items-center justify-center transition-all duration-150 shrink-0"
+          className="h-12 w-12 rounded-full hover:rounded-[18px] bg-[#161A23] hover:bg-[#71717A] text-[#94A3B8] hover:text-white flex items-center justify-center transition-all duration-200 shrink-0"
         >
           <Plus className="h-5 w-5" />
         </button>

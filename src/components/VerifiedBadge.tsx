@@ -1,7 +1,7 @@
 // Selo azul de verificado — aparece ao lado do NOME (perfil, chat,
 // membros, amigos, voz, chamadas). NÃO aparece sobre a foto/avatar:
 // o Avatar não desenha selo nenhum. Só o criador concede/remove,
-// pelo app PLAYVOICE ADMIN.
+// pelo app RS DISCORD ADMIN.
 export function VerifiedBadge({ size = 16 }: { size?: number }) {
   return (
     <svg
@@ -21,10 +21,19 @@ export function VerifiedBadge({ size = 16 }: { size?: number }) {
   );
 }
 
+// Cargo de ADM promovido pelo criador, ao lado do nome.
+export function AdminBadge() {
+  return (
+    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-zinc-300/20 text-zinc-300 text-[10px] font-bold tracking-wide">
+      🛡️ ADM
+    </span>
+  );
+}
+
 // Cargo do criador, ao lado do nome.
 export function OwnerBadge() {
   return (
-    <span className="pv-owner-badge inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-400/20 text-amber-300 text-[10px] font-bold tracking-wide">
+    <span className="pv-owner-badge inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-zinc-300/20 text-zinc-200 text-[10px] font-bold tracking-wide">
       👑 CRIADOR
     </span>
   );

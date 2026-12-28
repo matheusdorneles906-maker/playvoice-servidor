@@ -31,6 +31,9 @@ export interface UserProfile {
   bio?: string;
   verified?: boolean;
   isOwner?: boolean;
+  // ADM promovido pelo criador (app Admin): bane/desbane contas comuns,
+  // nunca o criador, outro ADM ou a si mesmo; não dá verificado.
+  isAdmin?: boolean;
   banned?: boolean;
   banReason?: string;
   bannedAt?: number;
@@ -47,6 +50,8 @@ export interface BotCommandSpec {
   responseTemplate?: string;
 }
 
+export type GuardAction = 'delete_warn' | 'warn' | 'delete' | 'record';
+
 export interface ServerBot {
   id: string;
   name: string;
@@ -56,6 +61,11 @@ export interface ServerBot {
   enabled: boolean;
   type: 'music' | 'games' | 'moderation' | 'custom';
   commands: BotCommandSpec[];
+  // Bot Guardião (moderação): o que fazer ao detectar palavrão no chat.
+  // Padrão: apaga a mensagem, avisa na sala e registra ocorrência pro criador.
+  guardAction?: GuardAction;
+  // Salas vigiadas pelo Guardião; ausente/vazio = todas as salas do servidor.
+  guardChannelIds?: string[];
 }
 
 export type ChannelType = 'text' | 'voice';
@@ -165,6 +175,10 @@ export interface VoiceParticipant {
   muted: boolean;
   deafened: boolean;
   screenSharing: boolean;
+  cameraOn?: boolean;
+  // Criador invisível na sala: imposto no servidor — os outros não recebem
+  // este participante em lista nenhuma; só o próprio criador se vê assim.
+  hidden?: boolean;
   speaking: boolean;
   joinedAt: number;
 }
@@ -196,7 +210,7 @@ export interface ServerData {
   invites: ServerInvite[];
 }
 
-export type NotificationKind = 'mention' | 'voice' | 'spotify' | 'bot' | 'role' | 'message' | 'friend' | 'call' | 'invite' | 'dm' | 'server';
+export type NotificationKind = 'mention' | 'voice' | 'spotify' | 'bot' | 'role' | 'message' | 'friend' | 'call' | 'invite' | 'dm' | 'server' | 'moderation';
 
 export interface NotificationItem {
   id: string;
@@ -208,6 +222,24 @@ export interface NotificationItem {
   body: string;
   createdAt: number;
   readBy: string[];
+}
+
+// Ocorrência do bot Guardião: palavrão detectado numa sala.
+// Só o criador vê (Admin + PlayVoice); ADM não recebe por padrão.
+export interface ModerationIncident {
+  id: string;
+  serverId: string;
+  serverName: string;
+  channelId: string;
+  channelName: string;
+  userId: string;
+  userName: string;
+  userHandle: string;
+  excerpt: string;
+  matched: string;
+  action: GuardAction;
+  createdAt: number;
+  resolvedAt?: number;
 }
 
 export interface DirectMessageThread {
@@ -265,6 +297,8 @@ export interface AppSnapshot {
   blockedUserIds?: string[];
   publicServers?: PublicServerSummary[];
   activity?: ActivityEntry[];
+  // Só vem preenchido para o criador (ocorrências do Guardião).
+  moderationIncidents?: ModerationIncident[];
 }
 
 export interface AccountPreferences {

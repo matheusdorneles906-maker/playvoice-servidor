@@ -21,6 +21,20 @@ export interface RemoteScreenStream {
   userId: string;
   stream: MediaStream;
 }
+export type VideoMode = 'off' | 'camera' | 'screen';
+export type VideoQuality = 'eco' | 'normal';
+declare global {
+  interface Window {
+    PlayVoiceNative?: {
+      startScreenShare?: () => void;
+      stopScreenShare?: () => void;
+      [key: string]: unknown;
+    };
+    __pvScreenFrame?: (base64Jpeg: string, width: number, height: number) => void;
+    __pvScreenStopped?: () => void;
+    __pvScreenError?: (message: string) => void;
+  }
+}
 
 export function useWebRTCVoice({ userId, sendSignal, soundEnabled, onToast, masterVolume = 1, echoCancellation = true }: UseWebRTCVoiceParams) {
   const [activeChannelId, setActiveChannelId] = useState<string | null>(null);
@@ -40,9 +54,23 @@ export function useWebRTCVoice({ userId, sendSignal, soundEnabled, onToast, mast
   const [selectedOutputId, setSelectedOutputId] = useState<string>('');
   const [speakingLevel, setSpeakingLevel] = useState(0);
   const [localScreenStream, setLocalScreenStream] = useState<MediaStream | null>(null);
+  const [cameraOn, setCameraOn] = useState(false);
+  const [videoMode, setVideoMode] = useState<VideoMode>('off');
+  const [facingMode, setFacingMode] = useState<'user' | 'environment'>('user');
+  const [videoQuality, setVideoQualityState] = useState<VideoQuality>('normal');
+  const [localVideoStream, setLocalVideoStream] = useState<MediaStream | null>(null);
+  // Criador invisível na sala (servidor impõe; aqui é só o estado local)
+  const [hiddenInRoom, setHiddenInRoom] = useState(false);
+  const hiddenRef = useRef(false);
 
   const localStreamRef = useRef<MediaStream | null>(null);
   const localScreenRef = useRef<MediaStream | null>(null);
+  const localVideoRef = useRef<MediaStream | null>(null);
+  const videoModeRef = useRef<VideoMode>('off');
+  const facingRef = useRef<'user' | 'environment'>('user');
+  const qualityRef = useRef<VideoQuality>('normal');
+  const screenCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const nativeScreenRef = useRef(false);
   const pcsRef = useRef<Map<string, RTCPeerConnection>>(new Map());
   const remoteAudiosRef = useRef<Map<string, HTMLAudioElement>>(new Map());
   const activeChannelRef = useRef<string | null>(null);
@@ -182,9 +210,9 @@ export function useWebRTCVoice({ userId, sendSignal, soundEnabled, onToast, mast
           pc.addTrack(track, localStreamRef.current);
         }
       }
-      if (localScreenRef.current) {
-        for (const track of localScreenRef.current.getTracks()) {
-          pc.addTrack(track, localScreenRef.current);
+      if (localVideoRef.current) {
+        for (const track of localVideoRef.current.getTracks()) {
+          pc.addTrack(track, localVideoRef.current);
         }
       }
 
@@ -208,6 +236,15 @@ export function useWebRTCVoice({ userId, sendSignal, soundEnabled, onToast, mast
           ]);
           ev.track.onended = () => {
             setRemoteScreens((prev) => prev.filter((s) => s.userId !== peerId));
+          };
+          ev.track.onmute = () => {
+            setRemoteScreens((prev) => prev.filter((s) => s.userId !== peerId));
+          };
+          ev.track.onunmute = () => {
+            setRemoteScreens((prev) => [
+              ...prev.filter((s) => s.userId !== peerId),
+              { userId: peerId, stream },
+            ]);
           };
           return;
         }
@@ -282,9 +319,10 @@ export function useWebRTCVoice({ userId, sendSignal, soundEnabled, onToast, mast
   );
 
   const joinVoice = useCallback(
-    async (channelId: string) => {
+    async (channelId: string, opts?: { invisible?: boolean }) => {
       if (!userId) return;
-      if (activeChannelRef.current === channelId) return;
+      if (activeChannelRef.current === channelId && !opts?.invisible) return;
+      const invisible = Boolean(opts?.invisible);
 
       // Clean up any previous channel
       for (const peerId of Array.from(pcsRef.current.keys())) closePeer(peerId);
@@ -295,7 +333,9 @@ export function useWebRTCVoice({ userId, sendSignal, soundEnabled, onToast, mast
       stopVAD();
 
       const stream = await captureMic(selectedInputId || undefined, noiseSuppression);
-      let startMuted = mutedRef.current;
+      // Invisível entra mutado: ouve tudo, ninguém ouve ele sem querer
+      let startMuted = invisible ? true : mutedRef.current;
+      if (invisible) setMuted(true);
       if (stream) {
         localStreamRef.current = stream;
         stream.getAudioTracks().forEach((t) => {
@@ -307,15 +347,20 @@ export function useWebRTCVoice({ userId, sendSignal, soundEnabled, onToast, mast
         setMuted(true);
       }
 
+      hiddenRef.current = invisible;
+      setHiddenInRoom(invisible);
       setActiveChannelId(channelId);
+      activeChannelRef.current = channelId;
       sendSignal('voice:join', {
         channelId,
         muted: startMuted,
         deafened: deafenedRef.current,
+        invisible,
       });
-      if (soundEnabled) playVoiceJoinSound();
+      if (soundEnabled && !invisible) playVoiceJoinSound();
+      if (invisible) onToast('👻 Você entrou invisível: ninguém vê você nesta sala.', 'info');
     },
-    [captureMic, closePeer, noiseSuppression, pushToTalk, selectedInputId, sendSignal, soundEnabled, startVAD, stopVAD, userId],
+    [captureMic, closePeer, noiseSuppression, onToast, pushToTalk, selectedInputId, sendSignal, soundEnabled, startVAD, stopVAD, userId],
   );
 
   const leaveVoice = useCallback(() => {
@@ -327,13 +372,10 @@ export function useWebRTCVoice({ userId, sendSignal, soundEnabled, onToast, mast
       localStreamRef.current.getTracks().forEach((t) => t.stop());
       localStreamRef.current = null;
     }
-    if (localScreenRef.current) {
-      localScreenRef.current.getTracks().forEach((t) => t.stop());
-      localScreenRef.current = null;
-      setLocalScreenStream(null);
-      setScreenSharing(false);
-    }
+    void clearVideoRef.current();
     stopVAD();
+    hiddenRef.current = false;
+    setHiddenInRoom(false);
     setActiveChannelId(null);
     if (soundEnabled) playVoiceLeaveSound();
   }, [closePeer, sendSignal, soundEnabled, stopVAD]);
@@ -359,6 +401,26 @@ export function useWebRTCVoice({ userId, sendSignal, soundEnabled, onToast, mast
     if (soundEnabled) playMuteSound(next);
   }, [applyTrackEnabled, sendSignal, soundEnabled]);
 
+  const setHiddenInRoomState = useCallback(
+    (hidden: boolean) => {
+      if (!activeChannelRef.current) return;
+      hiddenRef.current = hidden;
+      setHiddenInRoom(hidden);
+      if (hidden) {
+        setMuted(true);
+        applyTrackEnabled(true, deafenedRef.current);
+      }
+      sendSignal('voice:state', { hidden, ...(hidden ? { muted: true, speaking: false } : {}) });
+      onToast(
+        hidden
+          ? '👻 Você ficou invisível nesta sala. Ninguém vê você aqui.'
+          : '👑 Você apareceu na sala.',
+        'info',
+      );
+    },
+    [applyTrackEnabled, onToast, sendSignal],
+  );
+
   const toggleDeafen = useCallback(() => {
     const next = !deafenedRef.current;
     setDeafened(next);
@@ -369,52 +431,215 @@ export function useWebRTCVoice({ userId, sendSignal, soundEnabled, onToast, mast
     if (soundEnabled) playMuteSound(next);
   }, [applyTrackEnabled, sendSignal, soundEnabled]);
 
-  const toggleScreenShare = useCallback(async () => {
-    if (!activeChannelRef.current) return;
-    if (localScreenRef.current) {
-      localScreenRef.current.getTracks().forEach((t) => t.stop());
-      for (const pc of pcsRef.current.values()) {
-        for (const sender of pc.getSenders()) {
-          if (sender.track?.kind === 'video') {
-            pc.removeTrack(sender);
-          }
-        }
-      }
-      localScreenRef.current = null;
-      setLocalScreenStream(null);
-      setScreenSharing(false);
-      sendSignal('voice:state', { screenSharing: false });
-      return;
-    }
 
-    try {
-      const display = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
-      localScreenRef.current = display;
-      setLocalScreenStream(display);
-      setScreenSharing(true);
-      sendSignal('voice:state', { screenSharing: true });
-      const chId = activeChannelRef.current;
-
-      for (const [peerId, pc] of pcsRef.current.entries()) {
-        display.getTracks().forEach((track) => pc.addTrack(track, display));
+  const renegotiateAll = useCallback(async () => {
+    const chId = activeChannelRef.current;
+    if (!chId) return;
+    for (const [peerId, pc] of pcsRef.current.entries()) {
+      try {
         const offer = await pc.createOffer();
         await pc.setLocalDescription(offer);
         sendSignal('rtc:offer', { toUserId: peerId, channelId: chId, sdp: offer });
-      }
-
-      const videoTrack = display.getVideoTracks()[0];
-      if (videoTrack) {
-        videoTrack.onended = () => {
-          localScreenRef.current = null;
-          setLocalScreenStream(null);
-          setScreenSharing(false);
-          sendSignal('voice:state', { screenSharing: false });
-        };
-      }
-    } catch {
-      onToast('Compartilhamento de tela cancelado ou não suportado.', 'info');
+      } catch { /* par fechando */ }
     }
-  }, [onToast, sendSignal]);
+  }, [sendSignal]);
+
+  const stopNativeScreen = useCallback(() => {
+    if (nativeScreenRef.current) {
+      nativeScreenRef.current = false;
+      try { window.PlayVoiceNative?.stopScreenShare?.(); } catch { /* casca antiga */ }
+    }
+  }, []);
+
+  // Liga um stream de vídeo (câmera ou tela) como a única faixa de vídeo
+  const publishVideo = useCallback(async (stream: MediaStream, mode: Exclude<VideoMode, 'off'>) => {
+    const old = localVideoRef.current;
+    const track = stream.getVideoTracks()[0];
+    let addedNewSender = false;
+    for (const pc of pcsRef.current.values()) {
+      const sender = pc.getSenders().find((x) => x.track?.kind === 'video' || (x as any).__pvVideo);
+      if (sender) {
+        (sender as any).__pvVideo = true;
+        await sender.replaceTrack(track);
+      } else if (track) {
+        const s2 = pc.addTrack(track, stream);
+        (s2 as any).__pvVideo = true;
+        addedNewSender = true;
+      }
+    }
+    if (old && old !== stream) old.getTracks().forEach((t) => t.stop());
+    localVideoRef.current = stream;
+    videoModeRef.current = mode;
+    setLocalVideoStream(stream);
+    setVideoMode(mode);
+    setCameraOn(mode === 'camera');
+    setScreenSharing(mode === 'screen');
+    setLocalScreenStream(mode === 'screen' ? stream : null);
+    localScreenRef.current = mode === 'screen' ? stream : null;
+    sendSignal('voice:state', { cameraOn: mode === 'camera', screenSharing: mode === 'screen' });
+    if (addedNewSender) await renegotiateAll();
+    if (track) {
+      track.onended = () => {
+        if (localVideoRef.current === stream) void clearVideoRef.current();
+      };
+    }
+  }, [renegotiateAll, sendSignal]);
+
+  const clearVideo = useCallback(async () => {
+    stopNativeScreen();
+    const old = localVideoRef.current;
+    let removed = false;
+    for (const pc of pcsRef.current.values()) {
+      for (const sender of pc.getSenders()) {
+        if (sender.track?.kind === 'video' || (sender as any).__pvVideo) {
+          try { await sender.replaceTrack(null); } catch { /* ok */ }
+          removed = true;
+        }
+      }
+    }
+    if (old) old.getTracks().forEach((t) => t.stop());
+    localVideoRef.current = null;
+    localScreenRef.current = null;
+    videoModeRef.current = 'off';
+    setLocalVideoStream(null);
+    setLocalScreenStream(null);
+    setVideoMode('off');
+    setCameraOn(false);
+    setScreenSharing(false);
+    if (activeChannelRef.current) {
+      sendSignal('voice:state', { cameraOn: false, screenSharing: false });
+    }
+    void removed;
+  }, [sendSignal, stopNativeScreen]);
+  const clearVideoRef = useRef(clearVideo);
+  clearVideoRef.current = clearVideo;
+
+  const cameraConstraints = useCallback((): MediaTrackConstraints => {
+    const eco = qualityRef.current === 'eco';
+    return {
+      facingMode: facingRef.current,
+      width: { ideal: eco ? 320 : 640 },
+      height: { ideal: eco ? 240 : 480 },
+      frameRate: { ideal: eco ? 15 : 24, max: eco ? 15 : 30 },
+    };
+  }, []);
+
+  const toggleCamera = useCallback(async () => {
+    if (!activeChannelRef.current) return;
+    if (videoModeRef.current === 'camera') {
+      await clearVideo();
+      onToast('Câmera desligada. Você continua só na voz.', 'info');
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      onToast('Este aparelho não suporta câmera na chamada.', 'error');
+      return;
+    }
+    try {
+      stopNativeScreen();
+      const stream = await navigator.mediaDevices.getUserMedia({ video: cameraConstraints(), audio: false });
+      await publishVideo(stream, 'camera');
+    } catch {
+      onToast('Não consegui ligar a câmera. Confira a permissão de câmera do RS Discord nas configurações do celular.', 'error');
+    }
+  }, [cameraConstraints, clearVideo, onToast, publishVideo, stopNativeScreen]);
+
+  const flipCamera = useCallback(async () => {
+    if (videoModeRef.current !== 'camera') return;
+    const next = facingRef.current === 'user' ? 'environment' : 'user';
+    facingRef.current = next;
+    setFacingMode(next);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: cameraConstraints(), audio: false });
+      await publishVideo(stream, 'camera');
+    } catch {
+      facingRef.current = next === 'user' ? 'environment' : 'user';
+      setFacingMode(facingRef.current);
+      onToast('Não consegui virar a câmera neste aparelho.', 'error');
+    }
+  }, [cameraConstraints, onToast, publishVideo]);
+
+  const setVideoQuality = useCallback(async (q: VideoQuality) => {
+    qualityRef.current = q;
+    setVideoQualityState(q);
+    const track = localVideoRef.current?.getVideoTracks()[0];
+    if (track && videoModeRef.current === 'camera') {
+      try { await track.applyConstraints(cameraConstraints()); } catch { /* aparelho ignora */ }
+    }
+    onToast(q === 'eco' ? 'Vídeo econômico: gasta menos internet e bateria.' : 'Vídeo normal: imagem mais bonita.', 'info');
+  }, [cameraConstraints, onToast]);
+
+  // Tela nativa Android: quadros JPEG da casca -> canvas -> WebRTC
+  const startNativeScreen = useCallback((): boolean => {
+    const bridge = window.PlayVoiceNative;
+    if (!bridge?.startScreenShare) return false;
+    if (!screenCanvasRef.current) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 720;
+      canvas.height = 1280;
+      screenCanvasRef.current = canvas;
+    }
+    const canvas = screenCanvasRef.current;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return false;
+    ctx.fillStyle = '#050505';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    let firstFrame = true;
+    window.__pvScreenFrame = (base64Jpeg: string, width: number, height: number) => {
+      const img = new Image();
+      img.onload = () => {
+        if (canvas.width !== width || canvas.height !== height) {
+          canvas.width = width;
+          canvas.height = height;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        if (firstFrame) {
+          firstFrame = false;
+          const stream = (canvas as any).captureStream ? (canvas as any).captureStream(10) : null;
+          if (stream) void publishVideo(stream as MediaStream, 'screen');
+        }
+      };
+      img.src = 'data:image/jpeg;base64,' + base64Jpeg;
+    };
+    window.__pvScreenStopped = () => {
+      nativeScreenRef.current = false;
+      if (videoModeRef.current === 'screen') void clearVideoRef.current();
+    };
+    window.__pvScreenError = (message: string) => {
+      nativeScreenRef.current = false;
+      onToast(message || 'Não consegui compartilhar a tela.', 'error');
+    };
+    nativeScreenRef.current = true;
+    try {
+      bridge.startScreenShare();
+      onToast('Escolha "Começar agora" para compartilhar sua tela.', 'info');
+      return true;
+    } catch {
+      nativeScreenRef.current = false;
+      return false;
+    }
+  }, [onToast, publishVideo]);
+
+  const toggleScreenShare = useCallback(async () => {
+    if (!activeChannelRef.current) return;
+    if (videoModeRef.current === 'screen') {
+      await clearVideo();
+      onToast('Compartilhamento de tela parado.', 'info');
+      return;
+    }
+    // No APK Android: MediaProjection nativo da casca
+    if (startNativeScreen()) return;
+    // No navegador: getDisplayMedia
+    try {
+      const display = await navigator.mediaDevices.getDisplayMedia({
+        video: { frameRate: { ideal: 12, max: 15 } },
+        audio: false,
+      });
+      await publishVideo(display, 'screen');
+    } catch {
+      onToast('Compartilhamento de tela cancelado ou não suportado neste aparelho.', 'info');
+    }
+  }, [clearVideo, onToast, publishVideo, startNativeScreen]);
 
   const changeInputDevice = useCallback(
     async (deviceId: string) => {
@@ -572,7 +797,8 @@ export function useWebRTCVoice({ userId, sendSignal, soundEnabled, onToast, mast
     return () => {
       for (const peerId of Array.from(pcsRef.current.keys())) closePeer(peerId);
       if (localStreamRef.current) localStreamRef.current.getTracks().forEach((t) => t.stop());
-      if (localScreenRef.current) localScreenRef.current.getTracks().forEach((t) => t.stop());
+      if (localVideoRef.current) localVideoRef.current.getTracks().forEach((t) => t.stop());
+      try { window.PlayVoiceNative?.stopScreenShare?.(); } catch { /* ok */ }
       stopVAD();
     };
   }, [closePeer, stopVAD]);
@@ -600,9 +826,20 @@ export function useWebRTCVoice({ userId, sendSignal, soundEnabled, onToast, mast
     changeOutputDevice,
     speakingLevel,
     remoteScreens,
+    remoteVideos: remoteScreens,
     localScreenStream,
+    localVideoStream,
+    cameraOn,
+    videoMode,
+    facingMode,
+    videoQuality,
+    toggleCamera,
+    flipCamera,
+    setVideoQuality,
     joinVoice,
     leaveVoice,
+    hiddenInRoom,
+    setHiddenInRoom: setHiddenInRoomState,
     toggleMute,
     toggleDeafen,
     toggleScreenShare,

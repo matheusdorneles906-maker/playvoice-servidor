@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Bot, Check, Shield } from 'lucide-react';
 import type { Role, ServerData, UserProfile } from '../../shared/types';
 import { Avatar } from './Avatar';
-import { OwnerBadge, VerifiedBadge } from './VerifiedBadge';
+import { AdminBadge, OwnerBadge, VerifiedBadge } from './VerifiedBadge';
 
 interface MembersPanelProps {
   server: ServerData;
@@ -10,6 +10,105 @@ interface MembersPanelProps {
   onlineUserIds: string[];
   canManageRoles: boolean;
   onToggleMemberRole: (memberId: string, roleId: string, assign: boolean) => void;
+  // ADM/criador: banir/desbanir aqui no perfil, dentro do RS Discord.
+  // Promover/rebaixar ADM é só pelo app RS Discord Admin (só o criador).
+  viewerId?: string;
+  viewerIsOwner?: boolean;
+  viewerIsAdmin?: boolean;
+  onToggleBan?: (member: UserProfile, ban: boolean) => void;
+}
+
+function ProfileCover({ member }: { member: UserProfile }) {
+  return (
+    <div
+      className="relative h-20 rounded-lg overflow-hidden"
+      style={{
+        background: member.bannerUrl
+          ? undefined
+          : `linear-gradient(120deg, ${member.bannerColor || '#3F3F46'}, #D4D4D8)`,
+      }}
+    >
+      {member.bannerUrl && (
+        <img
+          src={member.bannerUrl}
+          alt={`Foto de capa de ${member.name}`}
+          className="absolute inset-0 h-full w-full object-cover"
+        />
+      )}
+      <div className="absolute bottom-1.5 left-2 flex items-center gap-1 text-[11px] font-semibold text-white drop-shadow">
+        {member.name}
+        {member.verified && <VerifiedBadge size={13} />}
+        {member.isOwner && <OwnerBadge />}
+        {member.isAdmin && !member.isOwner && <AdminBadge />}
+        <span className="font-normal opacity-80">@{member.handle}</span>
+      </div>
+    </div>
+  );
+}
+
+// Opções do ADM/criador dentro do RS Discord: banir/desbanir no perfil.
+// Nunca contra o criador, outro ADM (se quem vê é ADM) ou si mesmo —
+// a tela esconde e o servidor também recusa.
+function BanAction({
+  member, viewerId, viewerIsOwner, viewerIsAdmin, armed, setArmed, onToggleBan,
+}: {
+  member: UserProfile;
+  viewerId?: string;
+  viewerIsOwner: boolean;
+  viewerIsAdmin: boolean;
+  armed: boolean;
+  setArmed: (id: string | null) => void;
+  onToggleBan?: (member: UserProfile, ban: boolean) => void;
+}) {
+  if (!viewerIsOwner && !viewerIsAdmin) return null;
+  if (member.id === viewerId) return null;
+  if (member.isOwner) {
+    return (
+      <p className="text-[10px] text-[#6B7689] leading-relaxed">
+        👑 Conta do criador do RS Discord. Ninguém pode banir o criador.
+      </p>
+    );
+  }
+  if (!viewerIsOwner && member.isAdmin) {
+    return (
+      <p className="text-[10px] text-[#6B7689] leading-relaxed">
+        🛡️ Essa pessoa também é ADM. ADM não bane outro ADM — só o criador pode.
+      </p>
+    );
+  }
+  if (!onToggleBan) return null;
+  const banned = Boolean(member.banned);
+  return (
+    <div className="space-y-1.5">
+      {banned && (
+        <p className="text-[11px] font-bold text-rose-300">
+          🚫 Conta banida{member.banReason ? ` · Motivo: ${member.banReason}` : ''}
+        </p>
+      )}
+      <button
+        type="button"
+        onClick={() => {
+          if (!armed) { setArmed(member.id); return; }
+          setArmed(null);
+          onToggleBan(member, !banned);
+        }}
+        className={`w-full px-3 py-2.5 rounded-lg text-xs font-bold transition-colors ${
+          banned
+            ? 'bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30'
+            : 'bg-rose-500/20 text-rose-200 hover:bg-rose-500/30'
+        }`}
+      >
+        {armed
+          ? banned ? `Confirmar: desbanir ${member.name}?` : `Confirmar: banir ${member.name}?`
+          : banned ? '✅ Desbanir esta conta' : '🚫 Banir esta conta'}
+      </button>
+      <p className="text-[10px] text-[#6B7689] leading-relaxed">
+        {viewerIsOwner
+          ? 'Você é o criador: pode banir/desbanir aqui ou pelo app RS Discord Admin.'
+          : 'Você é 🛡️ ADM: suas opções ficam aqui dentro do RS Discord.'}
+      </p>
+    </div>
+  );
 }
 
 export function MembersPanel({
@@ -18,8 +117,13 @@ export function MembersPanel({
   onlineUserIds,
   canManageRoles,
   onToggleMemberRole,
+  viewerId,
+  viewerIsOwner = false,
+  viewerIsAdmin = false,
+  onToggleBan,
 }: MembersPanelProps) {
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
+  const [armedBanId, setArmedBanId] = useState<string | null>(null);
 
   const memberIds = new Set(Object.keys(server.memberRoleIds));
   // Ensure server owner is visible
@@ -84,13 +188,14 @@ export function MembersPanel({
                   />
                   <div className="min-w-0 flex-1">
                     <div
-                      className="text-xs font-medium truncate"
+                      className="text-xs font-medium truncate pv-author-name"
                       style={{ color: topRole?.color || '#E6E9F0' }}
                     >
                       <span className="flex items-center gap-1">
                         {member.name}
                         {member.verified && <VerifiedBadge size={13} />}
                         {member.isOwner && <OwnerBadge />}
+                        {member.isAdmin && !member.isOwner && <AdminBadge />}
                       </span>
                     </div>
                     {member.activity && (
@@ -101,7 +206,17 @@ export function MembersPanel({
 
                 {isSelected && (
                   <div className="mx-2 my-1.5 p-2.5 rounded-lg bg-[#161A23] border border-white/[0.08] space-y-2">
+                    <ProfileCover member={member} />
                     {member.bio && <p className="text-[11px] text-[#C8CFDC]">{member.bio}</p>}
+                    <BanAction
+                      member={member}
+                      viewerId={viewerId}
+                      viewerIsOwner={viewerIsOwner}
+                      viewerIsAdmin={viewerIsAdmin}
+                      armed={armedBanId === member.id}
+                      setArmed={setArmedBanId}
+                      onToggleBan={onToggleBan}
+                    />
                     <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#94A3B8]">
                       <Shield className="h-3 w-3" />
                       <span>Cargos de {member.name}</span>
@@ -128,7 +243,7 @@ export function MembersPanel({
                               />
                               <span className="truncate">{role.name}</span>
                             </span>
-                            {has && <Check className="h-3.5 w-3.5 text-[#4F7CFF] shrink-0" />}
+                            {has && <Check className="h-3.5 w-3.5 text-[#71717A] shrink-0" />}
                           </button>
                         );
                       })}
@@ -162,7 +277,7 @@ export function MembersPanel({
               <div className="min-w-0 flex-1">
                 <div className="text-xs font-medium text-white truncate flex items-center gap-1.5">
                   <span>{bot.name}</span>
-                  <span className="text-[10px] font-mono text-[#4F7CFF]">BOT</span>
+                  <span className="text-[10px] font-mono text-[#71717A]">BOT</span>
                 </div>
                 <div className="text-[11px] text-[#6B7689] truncate font-mono">
                   {bot.commands.map((c) => `/${c.name}`).slice(0, 3).join(' ')}
@@ -205,9 +320,20 @@ export function MembersPanel({
                     )}
                   </div>
                 </button>
-                {isSelected && canManageRoles && (
-                  <div className="mx-2 my-1.5 p-2.5 rounded-lg bg-[#161A23] border border-white/[0.08] space-y-1">
-                    {sortedRoles.map((role) => {
+                {isSelected && (
+                  <div className="mx-2 my-1.5 p-2.5 rounded-lg bg-[#161A23] border border-white/[0.08] space-y-2">
+                    <ProfileCover member={member} />
+                    {member.bio && <p className="text-[11px] text-[#C8CFDC]">{member.bio}</p>}
+                    <BanAction
+                      member={member}
+                      viewerId={viewerId}
+                      viewerIsOwner={viewerIsOwner}
+                      viewerIsAdmin={viewerIsAdmin}
+                      armed={armedBanId === member.id}
+                      setArmed={setArmedBanId}
+                      onToggleBan={onToggleBan}
+                    />
+                    {canManageRoles && sortedRoles.map((role) => {
                       const has = roleIds.includes(role.id);
                       return (
                         <button
@@ -225,7 +351,7 @@ export function MembersPanel({
                             />
                             <span className="truncate">{role.name}</span>
                           </span>
-                          {has && <Check className="h-3.5 w-3.5 text-[#4F7CFF]" />}
+                          {has && <Check className="h-3.5 w-3.5 text-[#71717A]" />}
                         </button>
                       );
                     })}

@@ -19,10 +19,10 @@ export function RecoveryCodeCard({ code, title }: { code: string; title?: string
     window.setTimeout(() => setCopied(false), 2500);
   };
   const share = async () => {
-    const text = `Meu código de recuperação do PlayVoice: ${code}`;
+    const text = `Meu código de recuperação do RS Discord: ${code}`;
     try {
       if (navigator.share) {
-        await navigator.share({ title: 'Código de recuperação do PlayVoice', text });
+        await navigator.share({ title: 'Código de recuperação do RS Discord', text });
         return;
       }
     } catch {
@@ -32,16 +32,16 @@ export function RecoveryCodeCard({ code, title }: { code: string; title?: string
     await copy();
   };
   return (
-    <div className="rounded-2xl bg-amber-500/10 border border-dashed border-amber-400/50 p-5 space-y-4 text-center">
-      <div className="flex items-center justify-center gap-2 text-amber-300">
+    <div className="rounded-2xl bg-zinc-100/10 border border-dashed border-zinc-300/50 p-5 space-y-4 text-center">
+      <div className="flex items-center justify-center gap-2 text-zinc-200">
         <ShieldAlert className="h-6 w-6" />
         <span className="text-base font-bold">{title || 'Seu código de recuperação'}</span>
       </div>
-      <div className="font-mono font-extrabold text-4xl sm:text-5xl tracking-[0.12em] text-amber-200 break-all select-all py-2">
+      <div className="font-mono font-extrabold text-4xl sm:text-5xl tracking-[0.12em] text-zinc-200 break-all select-all py-2">
         {code}
       </div>
       <p className="text-sm text-[#C9CFDB] leading-relaxed flex items-start justify-center gap-2">
-        <Camera className="h-5 w-5 shrink-0 text-amber-300" />
+        <Camera className="h-5 w-5 shrink-0 text-zinc-200" />
         <span>
           <strong>Tira print ou guarda esse código.</strong> Ele aparece só agora, uma vez — é com
           ele que você recupera sua conta se esquecer a senha.
@@ -51,7 +51,7 @@ export function RecoveryCodeCard({ code, title }: { code: string; title?: string
         <button
           type="button"
           onClick={copy}
-          className="py-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#1A1205] text-base font-bold flex items-center justify-center gap-2"
+          className="py-3.5 rounded-xl bg-zinc-300 hover:bg-zinc-200 text-[#1A1205] text-base font-bold flex items-center justify-center gap-2"
         >
           {copied ? <Check className="h-5 w-5" /> : <Copy className="h-5 w-5" />}
           {copied ? 'Copiado!' : 'Copiar'}
@@ -59,7 +59,7 @@ export function RecoveryCodeCard({ code, title }: { code: string; title?: string
         <button
           type="button"
           onClick={share}
-          className="py-3.5 rounded-xl bg-white/10 hover:bg-white/15 border border-amber-300/40 text-amber-100 text-base font-bold flex items-center justify-center gap-2"
+          className="py-3.5 rounded-xl bg-white/10 hover:bg-white/15 border border-zinc-200/40 text-zinc-200 text-base font-bold flex items-center justify-center gap-2"
         >
           <Share2 className="h-5 w-5" />
           Compartilhar

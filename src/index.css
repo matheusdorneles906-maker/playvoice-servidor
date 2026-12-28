@@ -11,7 +11,7 @@
   --color-canvas: #161A23;
   --color-surface: #1C212C;
   --color-surface-hover: #232936;
-  --color-accent: #8B5CF6;
+  --color-accent: #FFFFFF;
   --color-accent-hover: #628BFF;
   --color-spotify: #1DB954;
 }
@@ -132,13 +132,13 @@
 
 /* ===== PLAYVOICE 2.0 Premium: glassmorphism + temas ===== */
 :root {
-  --pv-accent: #a855f7;
-  --pv-accent2: #ec4899;
-  --pv-bg: #12071f;
-  --pv-surface: rgba(32, 16, 54, 0.72);
-  --pv-surface2: rgba(44, 24, 72, 0.78);
-  --pv-text: #f5f0ff;
-  --pv-muted: #b8a6d9;
+  --pv-accent: #ffffff;
+  --pv-accent2: #a1a1aa;
+  --pv-bg: #050505;
+  --pv-surface: rgba(24, 24, 27, 0.72);
+  --pv-surface2: rgba(39, 39, 42, 0.78);
+  --pv-text: #f2f6ff;
+  --pv-muted: #a1a1aa;
   --pv-font-scale: 1;
   /* Área segura: nada atrás da barra de status/nav do Android.
      No APK o wrapper nativo já aplica os insets; env() cobre o navegador. */
@@ -170,13 +170,13 @@ body { background: var(--pv-bg); color: var(--pv-text); }
   background-color: color-mix(in srgb, var(--pv-accent) 22%, var(--pv-surface2)) !important;
 }
 /* Acento do tema no lugar do azul antigo */
-*:not(body)[class*="bg-[#4F7CFF]"] { background-color: var(--pv-accent) !important; }
+*:not(body)[class*="bg-[#71717A]"]:not([class*="bg-[#71717A]/"]) { background-color: var(--pv-accent) !important; }
 [class*="hover:bg-[#628BFF]"]:hover { background-color: var(--pv-accent2) !important; }
-[class*="text-[#4F7CFF]"] { color: var(--pv-accent) !important; }
-[class*="border-[#4F7CFF]"] { border-color: var(--pv-accent) !important; }
-[class*="ring-[#4F7CFF]"] { --tw-ring-color: var(--pv-accent) !important; }
-[class*="accent-[#4F7CFF]"] { accent-color: var(--pv-accent) !important; }
-[class*="focus:border-[#4F7CFF]"]:focus { border-color: var(--pv-accent) !important; }
+[class*="text-[#71717A]"] { color: var(--pv-accent) !important; }
+[class*="border-[#71717A]"] { border-color: var(--pv-accent) !important; }
+[class*="ring-[#71717A]"] { --tw-ring-color: var(--pv-accent) !important; }
+[class*="accent-[#71717A]"] { accent-color: var(--pv-accent) !important; }
+[class*="focus:border-[#71717A]"]:focus { border-color: var(--pv-accent) !important; }
 
 /* Tema claro: inverte textos principais */
 html[data-pv-light="1"] .text-white { color: var(--pv-text) !important; }
@@ -194,7 +194,7 @@ html[data-pv-light="1"] input, html[data-pv-light="1"] textarea, html[data-pv-li
   color-scheme: light;
 }
 html[data-pv-light="1"] input::placeholder, html[data-pv-light="1"] textarea::placeholder { color: var(--pv-muted); }
-html[data-pv-light="1"] .pv-owner-badge { background: rgba(245,158,11,0.22) !important; color: #92400E !important; }
+html[data-pv-light="1"] .pv-owner-badge { background: rgba(0,0,0,0.08) !important; color: #111111 !important; }
 html[data-pv-light="1"] .pv-glass {
   border-color: color-mix(in srgb, var(--pv-accent) 28%, rgba(20,20,31,0.10));
   box-shadow: 0 14px 36px rgba(20,20,31,0.14);
@@ -202,13 +202,13 @@ html[data-pv-light="1"] .pv-glass {
 html[data-pv-light="1"] * { scrollbar-color: rgba(20,20,31,0.22) transparent; }
 html[data-pv-light="1"] *::-webkit-scrollbar-thumb { background-color: rgba(20,20,31,0.22); }
 /* Botão colorido continua com texto branco no claro */
-html[data-pv-light="1"] *:not(body)[class*="bg-[#4F7CFF]"].text-white,
+html[data-pv-light="1"] *:not(body)[class*="bg-[#71717A]"].text-white,
 html[data-pv-light="1"] [class*="bg-rose-"].text-white,
 html[data-pv-light="1"] [class*="bg-red-"].text-white,
 html[data-pv-light="1"] [class*="bg-emerald-"].text-white,
 html[data-pv-light="1"] [class*="bg-green-"].text-white,
 html[data-pv-light="1"] [class*="bg-blue-"].text-white,
-html[data-pv-light="1"] [class*="bg-violet-"].text-white,
+html[data-pv-light="1"] [class*="bg-sky-"].text-white,
 html[data-pv-light="1"] [class*="bg-purple-"].text-white { color: #fff !important; }
 
 /* Alto contraste */
@@ -261,3 +261,120 @@ html[data-pv-motion="reduced"] *::after {
   transition-duration: 0.01ms !important;
   backdrop-filter: none !important;
 }
+
+/* Polish 2.1: resposta ao toque, foco visível, esqueleto de carregamento */
+button { transition: transform 120ms ease, background-color 160ms ease, opacity 160ms ease; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible {
+  outline: 2px solid var(--pv-accent);
+  outline-offset: 2px;
+}
+.pv-skeleton {
+  border-radius: 14px;
+  background: linear-gradient(100deg, rgba(255,255,255,0.05) 40%, rgba(255,255,255,0.13) 50%, rgba(255,255,255,0.05) 60%);
+  background-size: 200% 100%;
+  animation: pv-shimmer 1.3s linear infinite;
+}
+html[data-pv-light="1"] .pv-skeleton {
+  background: linear-gradient(100deg, rgba(20,20,31,0.05) 40%, rgba(20,20,31,0.11) 50%, rgba(20,20,31,0.05) 60%);
+  background-size: 200% 100%;
+}
+img { -webkit-user-drag: none; }
+
+
+/* ===== RS DISCORD — interface nova (mensageiro gamer premium) =====
+   Preto e branco: modo escuro preto, modo claro branco, cartões arredondados, bolhas de chat,
+   barra de servidores redonda e navegação inferior flutuante.
+   Não remove função: é a camada visual sobre a mesma estrutura. */
+:root {
+  --pv-accent: #ffffff;
+  --pv-accent2: #a1a1aa;
+  --pv-bg: #0d0a1f;
+  --pv-radius: 20px;
+}
+::selection { background: color-mix(in srgb, var(--pv-accent) 55%, transparent); color: #fff; }
+
+/* Cartões e controles mais arredondados em todo o app */
+[class*="rounded-md"] { border-radius: 14px !important; }
+[class*="rounded-lg"] { border-radius: 16px !important; }
+[class*="rounded-xl"] { border-radius: 20px !important; }
+[class*="rounded-2xl"] { border-radius: 26px !important; }
+[class*="rounded-3xl"] { border-radius: 30px !important; }
+input, textarea, select { border-radius: 16px !important; }
+
+/* Canal/sala ativo: pílula branca no escuro, preta no claro */
+.pv-channel-active {
+  background: linear-gradient(92deg,
+    color-mix(in srgb, var(--pv-accent) 88%, transparent),
+    color-mix(in srgb, var(--pv-accent2) 62%, transparent)) !important;
+  color: var(--pv-on-accent, #000) !important;
+  font-weight: 700;
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--pv-accent) 38%, transparent);
+}
+.pv-channel-active svg { color: var(--pv-on-accent, #000) !important; }
+
+/* Bolhas de chat modernas */
+.pv-bubble {
+  display: inline-block;
+  max-width: 100%;
+  padding: 8px 13px;
+  border-radius: 6px 20px 20px 20px;
+  background: rgba(255, 255, 255, 0.055);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
+}
+.pv-bubble-own {
+  background: linear-gradient(120deg,
+    color-mix(in srgb, var(--pv-accent) 34%, transparent),
+    color-mix(in srgb, var(--pv-accent2) 22%, transparent));
+  border-color: color-mix(in srgb, var(--pv-accent) 42%, transparent);
+}
+html[data-pv-light="1"] .pv-bubble {
+  background: rgba(255, 255, 255, 0.78);
+  border-color: rgba(20, 20, 31, 0.08);
+  box-shadow: 0 4px 14px rgba(20, 20, 31, 0.08);
+}
+html[data-pv-light="1"] .pv-bubble-own {
+  background: linear-gradient(120deg,
+    color-mix(in srgb, var(--pv-accent) 20%, #fff),
+    color-mix(in srgb, var(--pv-accent2) 16%, #fff));
+}
+
+/* Navegação inferior flutuante com pílula ativa */
+.pv-bottomnav {
+  border-radius: 26px;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.45);
+}
+.pv-nav-active {
+  background: linear-gradient(120deg, var(--pv-accent), var(--pv-accent2));
+  color: var(--pv-on-accent, #000) !important;
+  border-radius: 20px;
+  box-shadow: 0 10px 24px color-mix(in srgb, var(--pv-accent) 45%, transparent);
+}
+html[data-pv-light="1"] .pv-bottomnav { box-shadow: 0 16px 38px rgba(20, 20, 31, 0.18); }
+
+/* Cabeçalho em vidro com brilho do tema */
+.pv-header {
+  backdrop-filter: blur(14px) saturate(1.4);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22);
+}
+
+/* Botões principais em degradê do tema */
+*:not(body)[class*="bg-[#71717A]"]:not([class*="bg-[#71717A]/"]) {
+  background-image: linear-gradient(92deg, var(--pv-accent), var(--pv-accent2)) !important;
+  color: var(--pv-on-accent, #000) !important;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35);
+}
+[class*="ring-[#3F3F46]"] { --tw-ring-color: var(--pv-accent) !important; }
+[class*="border-[#3F3F46]"] { border-color: var(--pv-accent) !important; }
+[class*="text-[#3F3F46]"] { color: var(--pv-accent) !important; }
+[class*="bg-[#3F3F46]"] { background-color: var(--pv-accent) !important; color: var(--pv-on-accent, #000) !important; }
+
+/* Entrada: brilho atrás do logo */
+.pv-logo-glow {
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--pv-accent) 55%, transparent),
+    0 18px 48px color-mix(in srgb, var(--pv-accent) 55%, transparent);
+}
+
+/* Nome de autor/membro: no claro, preto legível (cor do cargo é clara) */
+html[data-pv-light="1"] .pv-author-name { color: var(--pv-text) !important; }

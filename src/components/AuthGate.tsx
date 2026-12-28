@@ -19,7 +19,7 @@ interface ActiveChallenge {
   mailCode: string;
 }
 
-const AVATAR_COLORS = ['#4F7CFF', '#22C55E', '#F59E0B', '#EF4444', '#8B5CF6', '#14B8A6'];
+const AVATAR_COLORS = ['#3F3F46', '#52525B', '#71717A', '#27272A', '#18181B', '#A1A1AA'];
 
 export function AuthGate({ onAuthenticated }: AuthGateProps) {
   const [mode, setMode] = useState<'login' | 'register' | 'recover'>('register');
@@ -238,15 +238,15 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
       <div className="relative z-10 w-full max-w-[440px]">
         {/* Brand */}
         <div className="flex flex-col items-center text-center mb-7 space-y-2">
-          <img src={playvoiceLogo} alt="Logo do PlayVoice" className="h-20 w-20 rounded-[22px] shadow-lg" />
-          <h1 className="font-display font-bold text-2xl text-white tracking-tight">PLAY<span className="pv-neon-text">VOICE</span> <span className="text-sm align-top text-[#8B95A7]">2.0</span></h1>
+          <img src={playvoiceLogo} alt="Logo do RS Discord" className="h-24 w-24 rounded-[28px] pv-logo-glow" />
+          <h1 className="font-display font-extrabold text-[34px] leading-none text-white tracking-tight">RS <span className="pv-neon-text">DISCORD</span></h1>
           <p className="text-sm text-[#8B95A7] max-w-xs">
-            Comunicação gamer premium: voz online, salas, amigos, chamadas e música para o seu squad.
+            Seu squad em um só lugar: servidores, salas de voz e vídeo, amigos, chamadas e música.
           </p>
         </div>
 
         {/* Auth Card */}
-        <div className="rounded-2xl bg-[#161A23] border border-white/[0.08] p-6 shadow-2xl space-y-5">
+        <div className="rounded-[28px] pv-glass p-6 space-y-5 pv-rise">
           {codeToShow ? (
             <div className="space-y-4">
               <RecoveryCodeCard
@@ -262,7 +262,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                   if (session) onAuthenticated(session);
                   else setMode('login');
                 }}
-                className="w-full py-2.5 rounded-xl bg-[#4F7CFF] hover:bg-[#628BFF] text-white text-sm font-semibold"
+                className="w-full py-2.5 rounded-xl bg-[#71717A] hover:bg-[#628BFF] text-white text-sm font-semibold"
               >
                 {pendingSession ? 'Guardei o código, entrar' : 'Guardei o código, ir para o login'}
               </button>
@@ -288,13 +288,13 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                   <span className="text-sm font-semibold text-[#C9CFDB]">1️⃣ Seu e-mail</span>
                   <input type="email" value={email} onChange={(e) => setEmail(e.target.value)}
                     placeholder="voce@exemplo.com" required autoFocus
-                    className="w-full bg-[#11141B] border border-white/[0.09] rounded-xl px-3 py-2.5 text-sm text-white placeholder-[#5D6679] focus:outline-none focus:border-[#4F7CFF]" />
+                    className="w-full bg-[#11141B] border border-white/[0.09] rounded-xl px-3 py-2.5 text-sm text-white placeholder-[#5D6679] focus:outline-none focus:border-[#71717A]" />
                 </label>
                 <label className="block space-y-1.5">
                   <span className="text-sm font-semibold text-[#C9CFDB]">2️⃣ Código que você guardou</span>
                   <input type="text" value={recoveryInput} onChange={(e) => { const raw = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 16); setRecoveryInput(raw.replace(/(.{4})(?=.)/g, '$1-')); }}
                     placeholder="XXXX-XXXX" required autoComplete="off"
-                    className="w-full bg-[#11141B] border border-white/[0.09] rounded-xl px-4 py-4 text-xl font-mono font-bold tracking-[0.15em] text-center uppercase text-white placeholder-[#5D6679] focus:outline-none focus:border-[#4F7CFF]" />
+                    className="w-full bg-[#11141B] border border-white/[0.09] rounded-xl px-4 py-4 text-xl font-mono font-bold tracking-[0.15em] text-center uppercase text-white placeholder-[#5D6679] focus:outline-none focus:border-[#71717A]" />
                 </label>
                 <label className="block space-y-1.5">
                   <span className="text-sm font-semibold text-[#C9CFDB]">3️⃣ Nova senha</span>
@@ -302,7 +302,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                     <input type={showNewPassword ? 'text' : 'password'} value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
                       placeholder="Mínimo 6 caracteres" minLength={6} required autoComplete="new-password"
-                      className="w-full bg-[#11141B] border border-white/[0.09] rounded-xl px-3 pr-11 py-2.5 text-sm text-white placeholder-[#5D6679] focus:outline-none focus:border-[#4F7CFF]" />
+                      className="w-full bg-[#11141B] border border-white/[0.09] rounded-xl px-3 pr-11 py-2.5 text-sm text-white placeholder-[#5D6679] focus:outline-none focus:border-[#71717A]" />
                     <button type="button" onClick={() => setShowNewPassword((v) => !v)}
                       aria-label={showNewPassword ? 'Esconder senha' : 'Ver minha senha'}
                       title={showNewPassword ? 'Esconder senha' : 'Ver minha senha'}
@@ -315,7 +315,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                   <p role="alert" className="text-xs text-rose-300 bg-rose-500/10 border border-rose-500/25 rounded-lg px-3 py-2">{error}</p>
                 )}
                 <button type="submit" disabled={submitting}
-                  className="w-full py-4 rounded-xl bg-[#4F7CFF] hover:bg-[#628BFF] disabled:opacity-50 text-white text-base font-bold">
+                  className="w-full py-4 rounded-xl bg-[#71717A] hover:bg-[#628BFF] disabled:opacity-50 text-white text-base font-bold">
                   {submitting ? 'Recuperando…' : '✅ Trocar minha senha'}
                 </button>
                 <p className="text-xs text-[#6B7689] leading-relaxed">
@@ -371,7 +371,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                           placeholder="Seu nome"
                           required
                           autoFocus
-                          className="w-full bg-[#11141B] border border-white/[0.09] rounded-xl pl-9 pr-3 py-2.5 text-sm text-white placeholder-[#5D6679] focus:outline-none focus:border-[#4F7CFF]"
+                          className="w-full bg-[#11141B] border border-white/[0.09] rounded-xl pl-9 pr-3 py-2.5 text-sm text-white placeholder-[#5D6679] focus:outline-none focus:border-[#71717A]"
                         />
                       </div>
                     </label>
@@ -382,7 +382,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                         value={handle}
                         onChange={(e) => setHandle(e.target.value)}
                         placeholder="ex.: matheus"
-                        className="w-full bg-[#11141B] border border-white/[0.09] rounded-xl px-3 py-2.5 text-sm text-white placeholder-[#5D6679] focus:outline-none focus:border-[#4F7CFF]"
+                        className="w-full bg-[#11141B] border border-white/[0.09] rounded-xl px-3 py-2.5 text-sm text-white placeholder-[#5D6679] focus:outline-none focus:border-[#71717A]"
                       />
                     </label>
                   </div>
@@ -399,7 +399,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                       placeholder="voce@exemplo.com"
                       required
                       autoFocus={mode === 'login'}
-                      className="w-full bg-[#11141B] border border-white/[0.09] rounded-xl pl-9 pr-3 py-2.5 text-sm text-white placeholder-[#5D6679] focus:outline-none focus:border-[#4F7CFF]"
+                      className="w-full bg-[#11141B] border border-white/[0.09] rounded-xl pl-9 pr-3 py-2.5 text-sm text-white placeholder-[#5D6679] focus:outline-none focus:border-[#71717A]"
                     />
                   </div>
                 </label>
@@ -416,7 +416,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                       minLength={6}
                       required
                       autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
-                      className="w-full bg-[#11141B] border border-white/[0.09] rounded-xl pl-9 pr-11 py-2.5 text-sm text-white placeholder-[#5D6679] focus:outline-none focus:border-[#4F7CFF]"
+                      className="w-full bg-[#11141B] border border-white/[0.09] rounded-xl pl-9 pr-11 py-2.5 text-sm text-white placeholder-[#5D6679] focus:outline-none focus:border-[#71717A]"
                     />
                     <button
                       type="button"
@@ -459,7 +459,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="w-full py-2.5 rounded-xl bg-[#4F7CFF] hover:bg-[#628BFF] disabled:opacity-50 text-white text-sm font-semibold transition-colors flex items-center justify-center gap-2 mt-1"
+                  className="w-full py-2.5 rounded-xl bg-[#71717A] hover:bg-[#628BFF] disabled:opacity-50 text-white text-sm font-semibold transition-colors flex items-center justify-center gap-2 mt-1"
                 >
                   <KeyRound className="h-4 w-4" />
                   <span>
@@ -501,7 +501,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
               </button>
 
               <div className="space-y-1">
-                <div className="flex items-center gap-2 text-[#4F7CFF]">
+                <div className="flex items-center gap-2 text-[#71717A]">
                   <ShieldCheck className="h-5 w-5" />
                   <h2 className="font-display font-semibold text-white text-base">
                     Confirme o código de 4 dígitos
@@ -533,7 +533,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                       }
                     }}
                     aria-label={`Dígito ${idx + 1}`}
-                    className="h-14 w-full text-center font-mono tabular-nums text-2xl font-bold rounded-xl bg-[#11141B] border border-white/[0.12] text-white focus:outline-none focus:border-[#4F7CFF] transition-colors"
+                    className="h-14 w-full text-center font-mono tabular-nums text-2xl font-bold rounded-xl bg-[#11141B] border border-white/[0.12] text-white focus:outline-none focus:border-[#71717A] transition-colors"
                   />
                 ))}
               </div>
@@ -548,7 +548,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                 type="button"
                 disabled={submitting || digits.join('').length !== 4}
                 onClick={() => handleVerify()}
-                className="w-full py-2.5 rounded-xl bg-[#4F7CFF] hover:bg-[#628BFF] disabled:opacity-40 text-white text-sm font-semibold transition-colors"
+                className="w-full py-2.5 rounded-xl bg-[#71717A] hover:bg-[#628BFF] disabled:opacity-40 text-white text-sm font-semibold transition-colors"
               >
                 {submitting ? 'Confirmando…' : 'Confirmar e entrar'}
               </button>

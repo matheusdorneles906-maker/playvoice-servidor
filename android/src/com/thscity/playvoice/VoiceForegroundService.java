@@ -88,7 +88,7 @@ public class VoiceForegroundService extends Service {
                 this, 1, toggleMute,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
-        String title = "PLAYVOICE — sala conectada";
+        String title = "RS DISCORD — sala conectada";
         String text = (roomName == null || roomName.isEmpty() ? "Você está na sala de voz." : "Sala: " + roomName)
                 + (muted ? " · Microfone mutado" : " · Microfone aberto");
 

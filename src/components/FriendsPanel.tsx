@@ -23,7 +23,7 @@ import type {
 import { apiUrl } from '../lib/api';
 import { Avatar } from './Avatar';
 import { ChatView } from './ChatView';
-import { OwnerBadge, VerifiedBadge } from './VerifiedBadge';
+import { AdminBadge, OwnerBadge, VerifiedBadge } from './VerifiedBadge';
 
 interface FriendsPanelProps {
   users: UserProfile[];
@@ -120,6 +120,7 @@ export function FriendsPanel(props: FriendsPanelProps) {
                 {other.name}
                 {other.verified && <VerifiedBadge size={15} />}
                 {other.isOwner && <OwnerBadge />}
+                {other.isAdmin && !other.isOwner && <AdminBadge />}
               </div>
               <div className="text-[11px] text-[#8B95A7]">
                 {onlineUserIds.includes(other.id) ? 'Online agora' : 'Offline'} · @{other.handle}
@@ -161,7 +162,7 @@ export function FriendsPanel(props: FriendsPanelProps) {
     <div className="flex flex-col h-full bg-[#11141B] overflow-y-auto p-4 gap-4">
       <div className="flex items-center justify-between">
         <h3 className="font-display font-semibold text-sm text-white flex items-center gap-2">
-          <Users className="h-4 w-4 text-[#4F7CFF]" /> Amigos
+          <Users className="h-4 w-4 text-[#71717A]" /> Amigos
           <span className="text-[11px] font-mono text-[#6B7689]">
             {friends.filter((f) => onlineUserIds.includes(f.id)).length} online
           </span>
@@ -172,7 +173,7 @@ export function FriendsPanel(props: FriendsPanelProps) {
             setGroupMode((v) => !v);
             setGroupSelected([]);
           }}
-          className={`px-2.5 py-1.5 rounded-lg text-[11px] font-medium ${groupMode ? 'bg-[#4F7CFF] text-white' : 'bg-[#1C212C] text-[#94A3B8]'}`}
+          className={`px-2.5 py-1.5 rounded-lg text-[11px] font-medium ${groupMode ? 'bg-[#71717A] text-white' : 'bg-[#1C212C] text-[#94A3B8]'}`}
         >
           Chamada em grupo
         </button>
@@ -208,9 +209,9 @@ export function FriendsPanel(props: FriendsPanelProps) {
           value={addHandle}
           onChange={(e) => setAddHandle(e.target.value)}
           placeholder="@usuário do amigo"
-          className="flex-1 min-w-0 bg-[#161A23] border border-white/[0.09] rounded-xl px-3 py-2.5 text-sm text-white placeholder-[#6B7689] focus:outline-none focus:border-[#4F7CFF]"
+          className="flex-1 min-w-0 bg-[#161A23] border border-white/[0.09] rounded-xl px-3 py-2.5 text-sm text-white placeholder-[#6B7689] focus:outline-none focus:border-[#71717A]"
         />
-        <button type="submit" className="px-3.5 rounded-xl bg-[#4F7CFF] text-white text-xs font-semibold flex items-center gap-1.5 shrink-0">
+        <button type="submit" className="px-3.5 rounded-xl bg-[#71717A] text-white text-xs font-semibold flex items-center gap-1.5 shrink-0">
           <UserPlus className="h-4 w-4" /> Adicionar
         </button>
       </form>
@@ -222,7 +223,7 @@ export function FriendsPanel(props: FriendsPanelProps) {
             const from = byId.get(r.fromUserId);
             if (!from) return null;
             return (
-              <div key={r.id} className="flex items-center gap-2.5 px-3 py-2.5 rounded-2xl bg-[#1C212C] border border-[#4F7CFF]/30">
+              <div key={r.id} className="flex items-center gap-2.5 px-3 py-2.5 rounded-2xl bg-[#1C212C] border border-[#71717A]/30">
                 <Avatar name={from.name} src={from.avatarUrl} color={from.avatarColor} size="sm" />
                 <div className="flex-1 min-w-0">
                   <div className="text-sm font-medium text-white flex items-center gap-1.5 truncate">
@@ -303,6 +304,7 @@ export function FriendsPanel(props: FriendsPanelProps) {
                         {friend.name}
                         {friend.verified && <VerifiedBadge size={14} />}
                         {friend.isOwner && <OwnerBadge />}
+                        {friend.isAdmin && !friend.isOwner && <AdminBadge />}
                         {groupMode && selected && <Check className="h-4 w-4 text-emerald-400" />}
                       </span>
                       <span className="block text-[11px] text-[#8B95A7] truncate">
@@ -369,7 +371,7 @@ export function FriendsPanel(props: FriendsPanelProps) {
                         onClick={() => {
                           props.onSendDm(
                             friend.id,
-                            `Vem pro servidor "${props.activeServer!.name}" no PlayVoice! Código de convite: ${props.activeServer!.invites[0].code}`,
+                            `Vem pro servidor "${props.activeServer!.name}" no RS Discord! Código de convite: ${props.activeServer!.invites[0].code}`,
                           );
                           onToast('Convite enviado na conversa!', 'success');
                         }}
@@ -430,7 +432,7 @@ export function FriendsPanel(props: FriendsPanelProps) {
               <button
                 type="button"
                 onClick={() => api(`/api/users/${u.id}/block`, 'POST', { block: false })}
-                className="text-[11px] text-[#4F7CFF] font-medium"
+                className="text-[11px] text-[#71717A] font-medium"
               >
                 Desbloquear
               </button>

@@ -57,7 +57,7 @@ export function MailCodeCard({
           aria-label="Abrir cartinha com código de verificação"
           className="group relative flex items-center gap-3 rounded-2xl bg-[#F6F2E9] text-[#1E2430] border border-[#D8CEBE] shadow-2xl px-4 py-3 hover:bg-white transition-colors"
         >
-          <span className="animate-mail-wiggle flex h-10 w-10 items-center justify-center rounded-xl bg-[#4F7CFF]/15 text-[#3B64E0]">
+          <span className="animate-mail-wiggle flex h-10 w-10 items-center justify-center rounded-xl bg-[#71717A]/15 text-[#3B64E0]">
             <Mail className="h-5 w-5" />
           </span>
           <div className="text-left">
@@ -75,7 +75,7 @@ export function MailCodeCard({
   return (
     <div
       role="region"
-      aria-label="Cartinha de verificação PlayVoice Correio"
+      aria-label="Cartinha de verificação RS Discord Correio"
       className="fixed bottom-[calc(var(--pv-bottomnav-h)+16px+env(safe-area-inset-bottom))] md:bottom-5 right-5 z-[60] w-[328px] max-w-[calc(100vw-2.5rem)] animate-mail-arrive"
     >
       <div className="rounded-2xl overflow-hidden bg-[#F6F2E9] text-[#1E2430] border border-[#D8CEBE] shadow-[0_24px_60px_rgba(0,0,0,0.55)]">
@@ -86,11 +86,11 @@ export function MailCodeCard({
           {/* Postal header + circular stamp */}
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="h-9 w-9 rounded-lg bg-[#4F7CFF]/15 text-[#3B64E0] flex items-center justify-center shrink-0">
+              <div className="h-9 w-9 rounded-lg bg-[#71717A]/15 text-[#3B64E0] flex items-center justify-center shrink-0">
                 <MailOpen className="h-4.5 w-4.5" />
               </div>
               <div className="min-w-0">
-                <div className="text-[11px] font-semibold text-[#5B6472]">PlayVoice Correio</div>
+                <div className="text-[11px] font-semibold text-[#5B6472]">RS Discord Correio</div>
                 <div className="text-xs font-bold text-[#1E2430] truncate">
                   {purpose === 'register' ? 'Confirme seu cadastro' : 'Código de acesso'}
                 </div>
@@ -157,7 +157,7 @@ export function MailCodeCard({
             type="button"
             disabled={secondsLeft <= 0}
             onClick={() => onAutoFill(code)}
-            className="w-full py-2.5 px-4 rounded-xl bg-[#4F7CFF] hover:bg-[#3F6DF5] disabled:opacity-40 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors shadow-sm"
+            className="w-full py-2.5 px-4 rounded-xl bg-[#71717A] hover:bg-[#3F6DF5] disabled:opacity-40 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors shadow-sm"
           >
             <Sparkles className="h-3.5 w-3.5" />
             <span>Preencher automaticamente</span>

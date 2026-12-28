@@ -1,4 +1,4 @@
-// Personalização PLAYVOICE 2.0: temas, papel de parede da galeria e preferências.
+// Personalização RS DISCORD 2.0: temas, papel de parede da galeria e preferências.
 // Tudo salvo no aparelho (localStorage + IndexedDB p/ a imagem) e reaplicado ao abrir.
 
 export type ThemeId =
@@ -26,14 +26,14 @@ export interface ThemeDef {
 }
 
 export const THEMES: ThemeDef[] = [
-  { id: 'preto', label: 'Preto premium', accent: '#8B5CF6', accent2: '#22D3EE', bg: '#050508', surface: 'rgba(18,18,26,0.56)', surface2: 'rgba(28,28,40,0.66)', text: '#F4F4F8', muted: '#9CA3AF', lightBg: '#F4F4F7'  },
-  { id: 'roxo', label: 'Roxo neon', accent: '#A855F7', accent2: '#EC4899', bg: '#12071F', surface: 'rgba(32,16,54,0.56)', surface2: 'rgba(44,24,72,0.66)', text: '#F5F0FF', muted: '#B8A6D9', lightBg: '#F3EEFC'  },
-  { id: 'azul', label: 'Azul elétrico', accent: '#2E7CFF', accent2: '#22D3EE', bg: '#04101F', surface: 'rgba(10,28,50,0.56)', surface2: 'rgba(16,40,68,0.66)', text: '#EDF5FF', muted: '#93B4D8', lightBg: '#EAF2FE'  },
-  { id: 'vermelho', label: 'Vermelho gamer', accent: '#EF2B3C', accent2: '#F97316', bg: '#170507', surface: 'rgba(42,12,16,0.56)', surface2: 'rgba(58,18,24,0.66)', text: '#FFF1F2', muted: '#D8A7AC', lightBg: '#FDECEC'  },
-  { id: 'verde', label: 'Verde neon', accent: '#22E07A', accent2: '#A3E635', bg: '#04150C', surface: 'rgba(10,38,24,0.56)', surface2: 'rgba(16,52,34,0.66)', text: '#ECFDF5', muted: '#93C8AC', lightBg: '#E9FAF0'  },
-  { id: 'rosa', label: 'Rosa neon', accent: '#EC4899', accent2: '#A855F7', bg: '#1A0614', surface: 'rgba(50,14,38,0.56)', surface2: 'rgba(68,20,52,0.66)', text: '#FFF0F7', muted: '#D8A6C4', lightBg: '#FDEEF6'  },
-  { id: 'branco', label: 'Branco moderno', accent: '#7C3AED', accent2: '#2563EB', bg: '#EEF0F6', surface: 'rgba(255,255,255,0.66)', surface2: 'rgba(255,255,255,0.92)', text: '#14141F', muted: '#5B6472', light: true, lightBg: '#EEF0F6'  },
-  { id: 'personalizado', label: 'Personalizado', accent: '#8B5CF6', accent2: '#22D3EE', bg: '#050508', surface: 'rgba(18,18,26,0.56)', surface2: 'rgba(28,28,40,0.66)', text: '#F4F4F8', muted: '#9CA3AF', lightBg: '#F4F4F7'  },
+  { id: 'preto', label: 'Preto premium', accent: '#FFFFFF', accent2: '#A1A1AA', bg: '#050505', surface: 'rgba(24,24,27,0.58)', surface2: 'rgba(39,39,42,0.68)', text: '#FAFAFA', muted: '#A1A1AA', lightBg: '#F4F4F5'  },
+  { id: 'roxo', label: 'RS Discord (preto/branco)', accent: '#FFFFFF', accent2: '#D4D4D8', bg: '#0A0A0A', surface: 'rgba(24,24,27,0.58)', surface2: 'rgba(39,39,42,0.68)', text: '#FAFAFA', muted: '#A1A1AA', lightBg: '#FAFAFA'  },
+  { id: 'azul', label: 'Grafite', accent: '#E4E4E7', accent2: '#71717A', bg: '#0C0C0E', surface: 'rgba(28,28,32,0.58)', surface2: 'rgba(44,44,50,0.68)', text: '#F4F4F5', muted: '#9F9FAA', lightBg: '#F1F1F3'  },
+  { id: 'vermelho', label: 'Preto fosco', accent: '#F4F4F5', accent2: '#52525B', bg: '#000000', surface: 'rgba(20,20,22,0.60)', surface2: 'rgba(34,34,38,0.70)', text: '#FAFAFA', muted: '#8E8E96', lightBg: '#F5F5F5'  },
+  { id: 'verde', label: 'Cinza escuro', accent: '#D4D4D8', accent2: '#3F3F46', bg: '#101012', surface: 'rgba(32,32,36,0.58)', surface2: 'rgba(48,48,54,0.68)', text: '#F4F4F5', muted: '#A1A1AA', lightBg: '#F2F2F3'  },
+  { id: 'rosa', label: 'Branco gelo', accent: '#FFFFFF', accent2: '#D4D4D8', bg: '#111113', surface: 'rgba(34,34,38,0.58)', surface2: 'rgba(52,52,58,0.68)', text: '#FFFFFF', muted: '#B4B4BC', lightBg: '#FFFFFF'  },
+  { id: 'branco', label: 'Branco moderno', accent: '#111111', accent2: '#52525B', bg: '#FAFAFA', surface: 'rgba(255,255,255,0.68)', surface2: 'rgba(255,255,255,0.94)', text: '#111111', muted: '#5B5B63', light: true, lightBg: '#FAFAFA'  },
+  { id: 'personalizado', label: 'Personalizado', accent: '#FFFFFF', accent2: '#A1A1AA', bg: '#050505', surface: 'rgba(24,24,27,0.58)', surface2: 'rgba(39,39,42,0.68)', text: '#FAFAFA', muted: '#A1A1AA', lightBg: '#F4F4F5'  },
 ];
 
 export interface WallpaperSettings {
@@ -82,9 +82,9 @@ export interface Personalization {
 export const DEFAULT_PERSONALIZATION: Personalization = {
   appearance: 'dark',
   themeId: 'roxo',
-  customAccent: '#8B5CF6',
-  customAccent2: '#22D3EE',
-  customBg: '#0B0614',
+  customAccent: '#FFFFFF',
+  customAccent2: '#A1A1AA',
+  customBg: '#050505',
   wallpaper: { hasImage: false, zoom: 1, posX: 50, posY: 50, brightness: 95, contrast: 100, blur: 0, opacity: 75 },
   notifications: {
     messages: true, mentions: true, invites: true, friends: true,
@@ -137,15 +137,20 @@ export function resolveTheme(p: Personalization): ThemeDef {
     ? { ...base, accent: p.customAccent, accent2: p.customAccent2, bg: p.customBg }
     : base;
   if (p.appearance !== 'light') return { ...themed, light: false };
+  const lightAccent = /^#f[0-9a-f]{5}$/i.test(themed.accent) || /^#e[0-9a-f]{5}$/i.test(themed.accent)
+    ? '#111111'
+    : themed.accent;
   // Fundo CLARO: mantém as cores do tema, troca fundo/superfícies/texto
   // por versões claras legíveis (texto escuro sobre fundo claro).
   return {
     ...themed,
+    accent: lightAccent,
+    accent2: '#52525B',
     bg: themed.lightBg,
     surface: 'rgba(255,255,255,0.68)',
     surface2: 'rgba(255,255,255,0.94)',
-    text: '#14141F',
-    muted: '#525B6B',
+    text: '#111111',
+    muted: '#5B5B63',
     light: true,
   };
 }
@@ -160,6 +165,7 @@ export function applyPersonalization(p: Personalization): void {
   root.style.setProperty('--pv-surface2', theme.surface2);
   root.style.setProperty('--pv-text', theme.text);
   root.style.setProperty('--pv-muted', theme.muted);
+  root.style.setProperty('--pv-on-accent', theme.light ? '#FFFFFF' : '#000000');
   root.style.setProperty('--pv-font-scale', String(p.fontScale));
   root.dataset.pvTheme = p.themeId;
   root.dataset.pvAppearance = p.appearance;

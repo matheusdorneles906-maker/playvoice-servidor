@@ -8,6 +8,7 @@ import type {
   DirectMessageThread,
   FriendRequest,
   ListeningRoomState,
+  ModerationIncident,
   NotificationItem,
   PermissionKey,
   Role,
@@ -26,7 +27,7 @@ export interface PersistedState {
   messagesByChannel: Record<string, ChatMessage[]>;
   listeningByServer: Record<string, ListeningRoomState>;
   notifications: NotificationItem[];
-  // PLAYVOICE 2.0 (adicionados sem apagar o estado existente)
+  // RS DISCORD 2.0 (adicionados sem apagar o estado existente)
   friendships: Record<string, string[]>;
   friendRequests: FriendRequest[];
   dmThreads: DirectMessageThread[];
@@ -35,6 +36,8 @@ export interface PersistedState {
   activityByUser: Record<string, ActivityEntry[]>;
   channelPasswords: Record<string, string>;
   ownerUserId?: string | null;
+  // Ocorrências do bot Guardião (palavrões) — só o criador vê
+  moderationIncidents: ModerationIncident[];
   // Bots opcionais: migração única que tira os bots automáticos antigos
   botsOptionalMigrated?: boolean;
   // Perfis de exemplo sem conta removidos (Admin só lista contas reais)
@@ -61,7 +64,7 @@ export function createDefaultRoles(): Role[] {
     {
       id: makeId('role'),
       name: 'Fundador',
-      color: '#F59E0B',
+      color: '#FAFAFA',
       position: 100,
       hoist: true,
       permissions: ['admin'],
@@ -69,7 +72,7 @@ export function createDefaultRoles(): Role[] {
     {
       id: makeId('role'),
       name: 'Admin',
-      color: '#4F7CFF',
+      color: '#D4D4D8',
       position: 80,
       hoist: true,
       permissions: [
@@ -86,7 +89,7 @@ export function createDefaultRoles(): Role[] {
     {
       id: makeId('role'),
       name: 'Squad',
-      color: '#22C55E',
+      color: '#A1A1AA',
       position: 50,
       hoist: true,
       permissions: ['send_messages', 'connect_voice', 'create_invites'],
@@ -118,7 +121,7 @@ function optionalBotCatalog(): ServerBot[] {
   return [
     {
       id: 'bot_dj',
-      name: 'DJ PlayVoice',
+      name: 'DJ RS Discord',
       prefix: '/',
       description: 'Gerencia a sessão de escuta compartilhada e comandos do Spotify no servidor.',
       avatarColor: '#1DB954',
@@ -136,7 +139,7 @@ function optionalBotCatalog(): ServerBot[] {
       name: 'Juiz',
       prefix: '/',
       description: 'Sorteia jogos, monta times equilibrados, rola dados e cria enquetes ao vivo.',
-      avatarColor: '#4F7CFF',
+      avatarColor: '#52525B',
       enabled: true,
       type: 'games',
       commands: [
@@ -151,10 +154,11 @@ function optionalBotCatalog(): ServerBot[] {
       id: 'bot_guardiao',
       name: 'Guardião',
       prefix: '/',
-      description: 'Auxilia na moderação, avisos do servidor e lista de comandos ativos.',
-      avatarColor: '#F59E0B',
+      description: 'Cuida das salas: detecta palavrões no chat, apaga/avisa e registra ocorrência pro criador. Também ajuda com avisos e comandos.',
+      avatarColor: '#3F3F46',
       enabled: true,
       type: 'moderation',
+      guardAction: 'delete_warn',
       commands: [
         { name: 'ajuda', description: 'Lista todos os comandos ativos dos bots' },
         { name: 'aviso', description: 'Publica um comunicado destacado no canal' },
@@ -167,7 +171,7 @@ function optionalBotCatalog(): ServerBot[] {
 function buildInitialState(): PersistedState {
   const now = Date.now();
   // SEM perfis de exemplo: servidor novo nasce sem nenhum usuário.
-  // Só aparece gente de verdade, que criou conta no PlayVoice.
+  // Só aparece gente de verdade, que criou conta no RS Discord.
   const users: UserProfile[] = [];
 
   // Server 1: Toca do Squad
@@ -184,7 +188,7 @@ function buildInitialState(): PersistedState {
     name: 'Toca do Squad',
     initials: 'TS',
     iconUrl: '',
-    iconColor: '#4F7CFF',
+    iconColor: '#3F3F46',
     description: 'Ponto de encontro principal para jogar, trocar ideia e ouvir música juntos.',
     ownerId: '', // sem dono até o criador reivindicar no Admin
     isPublic: true,
@@ -254,7 +258,7 @@ function buildInitialState(): PersistedState {
     name: 'Lounge & Beats',
     initials: 'LB',
     iconUrl: '',
-    iconColor: '#1DB954',
+    iconColor: '#52525B',
     description: 'Playlists compartilhadas, sessões noturnas e recomendações do Spotify.',
     ownerId: '', // sem dono até o criador reivindicar no Admin
     isPublic: true,
@@ -304,7 +308,7 @@ function buildInitialState(): PersistedState {
     name: 'Arena Competitiva',
     initials: 'AC',
     iconUrl: '',
-    iconColor: '#F59E0B',
+    iconColor: '#27272A',
     description: 'Servidor focado em ranqueadas, estratégias de mapa e sorteio de times.',
     ownerId: '', // sem dono até o criador reivindicar no Admin
     isPublic: false,
@@ -349,13 +353,13 @@ function buildInitialState(): PersistedState {
   const defaultTrack = {
     id: '4cOdK2wGLETKBW3PvgPWqT',
     title: 'Sessão Noturna — Lo-Fi Focus',
-    artist: 'DJ PlayVoice · Cole um link do Spotify para trocar',
+    artist: 'DJ RS Discord · Cole um link do Spotify para trocar',
     album: 'Lounge Beats',
     durationMs: 213000,
     coverUrl: '',
     spotifyUrl: 'https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT',
     spotifyUri: 'spotify:track:4cOdK2wGLETKBW3PvgPWqT',
-    addedBy: 'PlayVoice',
+    addedBy: 'RS Discord',
   };
 
   const listeningByServer: Record<string, ListeningRoomState> = {
@@ -406,6 +410,7 @@ function buildInitialState(): PersistedState {
     activityByUser: {},
     channelPasswords: {},
     ownerUserId: null,
+    moderationIncidents: [],
     botsOptionalMigrated: true,
     demoProfilesRemoved: true,
     appliedResetId: RESET_ID,
@@ -556,7 +561,7 @@ class PulsoStore {
           }
           if (!Array.isArray(parsed.accounts)) parsed.accounts = [];
           if (!Array.isArray(parsed.sessions)) parsed.sessions = [];
-          // Migração PLAYVOICE 2.0: completa campos novos sem tocar nos dados existentes
+          // Migração RS DISCORD 2.0: completa campos novos sem tocar nos dados existentes
           if (!parsed.friendships) parsed.friendships = {};
           if (!Array.isArray(parsed.friendRequests)) parsed.friendRequests = [];
           if (!Array.isArray(parsed.dmThreads)) parsed.dmThreads = [];
@@ -564,6 +569,7 @@ class PulsoStore {
           if (!Array.isArray(parsed.reports)) parsed.reports = [];
           if (!parsed.activityByUser) parsed.activityByUser = {};
           if (!parsed.channelPasswords) parsed.channelPasswords = {};
+          if (!Array.isArray(parsed.moderationIncidents)) parsed.moderationIncidents = [];
           if (parsed.ownerUserId === undefined) parsed.ownerUserId = null;
           // Migração PERFIS DE EXEMPLO: fora perfis sem conta (demo/seed).
           // Contas reais (inclusive a do criador) ficam intactas.

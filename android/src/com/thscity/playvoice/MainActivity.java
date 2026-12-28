@@ -32,7 +32,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * PLAYVOICE — wrapper Android do app web de arquivo único.
+ * RS DISCORD — wrapper Android do app web de arquivo único.
  *
  * O app roda de https://localhost servido dos assets do APK, o que dá uma
  * origem segura para getUserMedia/WebRTC. O WebView NUNCA é pausado ao
@@ -44,6 +44,8 @@ public class MainActivity extends Activity {
     private static final int REQ_MIC = 1001;
     private static final int REQ_NOTIFICATIONS = 1002;
     private static final int REQ_FILE_CHOOSER = 1003;
+    private static final int REQ_SCREEN = 1004;
+    private static final int REQ_CAMERA = 1005;
     private static final String APP_ORIGIN = "https://localhost";
     private static final String ASSET_ROOT = "www";
 
@@ -101,7 +103,7 @@ public class MainActivity extends Activity {
         settings.setSupportZoom(false);
         settings.setBuiltInZoomControls(false);
         settings.setCacheMode(WebSettings.LOAD_DEFAULT);
-        settings.setUserAgentString(settings.getUserAgentString() + " PlayVoice-Android/2.0.2");
+        settings.setUserAgentString(settings.getUserAgentString() + " RSDiscord-Android/2.2.0");
 
         webView.addJavascriptInterface(new NativeBridge(), "PlayVoiceNative");
 
@@ -116,6 +118,50 @@ public class MainActivity extends Activity {
                                 "window.__pvToggleMute && window.__pvToggleMute()", null);
                     }
                 });
+            }
+        });
+
+        // Quadros da tela compartilhada (MediaProjection) -> app web.
+        ScreenShareService.setFrameListener(new ScreenShareService.FrameListener() {
+            @Override
+            public void onFrame(String base64Jpeg, int width, int height) {
+                MainActivity activity = self.get();
+                if (activity != null) {
+                    activity.runOnUiThread(() -> {
+                        if (activity.webView != null) {
+                            activity.webView.evaluateJavascript(
+                                    "window.__pvScreenFrame && window.__pvScreenFrame('"
+                                            + base64Jpeg + "'," + width + "," + height + ")", null);
+                        }
+                    });
+                }
+            }
+
+            @Override
+            public void onStopped() {
+                MainActivity activity = self.get();
+                if (activity != null) {
+                    activity.runOnUiThread(() -> {
+                        if (activity.webView != null) {
+                            activity.webView.evaluateJavascript(
+                                    "window.__pvScreenStopped && window.__pvScreenStopped()", null);
+                        }
+                    });
+                }
+            }
+
+            @Override
+            public void onError(String message) {
+                MainActivity activity = self.get();
+                if (activity != null) {
+                    activity.runOnUiThread(() -> {
+                        if (activity.webView != null) {
+                            activity.webView.evaluateJavascript(
+                                    "window.__pvScreenError && window.__pvScreenError('"
+                                            + message.replace("'", "") + "')", null);
+                        }
+                    });
+                }
             }
         });
 
@@ -182,6 +228,23 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_SCREEN) {
+            if (resultCode == RESULT_OK && data != null) {
+                Intent service = new Intent(this, ScreenShareService.class);
+                service.putExtra(ScreenShareService.EXTRA_RESULT_CODE, resultCode);
+                service.putExtra(ScreenShareService.EXTRA_DATA, data);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    startForegroundService(service);
+                } else {
+                    startService(service);
+                }
+            } else if (webView != null) {
+                webView.evaluateJavascript(
+                        "window.__pvScreenError && window.__pvScreenError('Compartilhamento de tela cancelado.')",
+                        null);
+            }
+            return;
+        }
         if (requestCode == REQ_FILE_CHOOSER && fileChooserCallback != null) {
             Uri[] result = null;
             if (resultCode == RESULT_OK && data != null && data.getData() != null) {
@@ -194,41 +257,56 @@ public class MainActivity extends Activity {
 
     private void handleWebPermissionRequest(PermissionRequest request) {
         List<String> wanted = new ArrayList<>();
+        List<String> androidPerms = new ArrayList<>();
         for (String resource : request.getResources()) {
             if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)) {
                 wanted.add(resource);
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                        != PackageManager.PERMISSION_GRANTED) {
+                    androidPerms.add(Manifest.permission.RECORD_AUDIO);
+                }
+            } else if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource)) {
+                wanted.add(resource);
+                if (checkSelfPermission(Manifest.permission.CAMERA)
+                        != PackageManager.PERMISSION_GRANTED) {
+                    androidPerms.add(Manifest.permission.CAMERA);
+                }
             }
         }
         if (wanted.isEmpty()) {
             request.deny();
             return;
         }
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
-                == PackageManager.PERMISSION_GRANTED) {
+        if (androidPerms.isEmpty()) {
             request.grant(wanted.toArray(new String[0]));
             return;
         }
         pendingPermissionRequest = request;
-        requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC);
+        requestPermissions(androidPerms.toArray(new String[0]), REQ_CAMERA);
     }
 
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode != REQ_MIC || pendingPermissionRequest == null) {
+        if ((requestCode != REQ_MIC && requestCode != REQ_CAMERA)
+                || pendingPermissionRequest == null) {
             return;
         }
         PermissionRequest request = pendingPermissionRequest;
         pendingPermissionRequest = null;
-        boolean granted = grantResults.length > 0
-                && grantResults[0] == PackageManager.PERMISSION_GRANTED;
-        if (granted) {
-            List<String> wanted = new ArrayList<>();
-            for (String resource : request.getResources()) {
-                if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)) {
-                    wanted.add(resource);
-                }
+        List<String> wanted = new ArrayList<>();
+        for (String resource : request.getResources()) {
+            if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)
+                    && checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                    == PackageManager.PERMISSION_GRANTED) {
+                wanted.add(resource);
+            } else if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource)
+                    && checkSelfPermission(Manifest.permission.CAMERA)
+                    == PackageManager.PERMISSION_GRANTED) {
+                wanted.add(resource);
             }
+        }
+        if (!wanted.isEmpty()) {
             request.grant(wanted.toArray(new String[0]));
         } else {
             request.deny();
@@ -300,6 +378,37 @@ public class MainActivity extends Activity {
         public void stopCallService() {
             runOnUiThread(() ->
                     stopService(new Intent(MainActivity.this, VoiceForegroundService.class)));
+        }
+
+        @JavascriptInterface
+        public void startScreenShare() {
+            runOnUiThread(() -> {
+                try {
+                    android.media.projection.MediaProjectionManager manager =
+                            (android.media.projection.MediaProjectionManager)
+                                    getSystemService(Context.MEDIA_PROJECTION_SERVICE);
+                    startActivityForResult(manager.createScreenCaptureIntent(), REQ_SCREEN);
+                } catch (Exception e) {
+                    if (webView != null) {
+                        webView.evaluateJavascript(
+                                "window.__pvScreenError && window.__pvScreenError('Este aparelho não suporta compartilhar a tela.')",
+                                null);
+                    }
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void stopScreenShare() {
+            runOnUiThread(() -> {
+                Intent stop = new Intent(MainActivity.this, ScreenShareService.class);
+                stop.setAction(ScreenShareService.ACTION_STOP);
+                try {
+                    startService(stop);
+                } catch (Exception ignored) {
+                    stopService(new Intent(MainActivity.this, ScreenShareService.class));
+                }
+            });
         }
 
         @JavascriptInterface
@@ -406,7 +515,9 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         VoiceForegroundService.setMuteToggleListener(null);
+        ScreenShareService.setFrameListener(null);
         stopService(new Intent(this, VoiceForegroundService.class));
+        stopService(new Intent(this, ScreenShareService.class));
         if (webView != null) {
             webView.destroy();
         }
