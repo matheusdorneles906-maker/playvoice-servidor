@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, KeyRound, Lock, Mail, RefreshCw, ShieldCheck, User } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff, KeyRound, Lock, Mail, RefreshCw, ShieldCheck, User } from 'lucide-react';
 import type { AuthSessionResponse } from '../../shared/types';
 import { MailCodeCard } from './MailCodeCard';
+import { RecoveryCodeCard } from './RecoveryCodeCard';
 import { playNotificationChime } from '../lib/sound';
 import { apiUrl } from '../lib/api';
+import playvoiceLogo from '../assets/images/playvoice-logo.png';
 
 interface AuthGateProps {
   onAuthenticated: (session: AuthSessionResponse) => void;
@@ -20,16 +22,23 @@ interface ActiveChallenge {
 const AVATAR_COLORS = ['#4F7CFF', '#22C55E', '#F59E0B', '#EF4444', '#8B5CF6', '#14B8A6'];
 
 export function AuthGate({ onAuthenticated }: AuthGateProps) {
-  const [mode, setMode] = useState<'login' | 'register'>('register');
+  const [mode, setMode] = useState<'login' | 'register' | 'recover'>('register');
   const [name, setName] = useState('');
   const [handle, setHandle] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [avatarColor, setAvatarColor] = useState(AVATAR_COLORS[0]);
 
   const [challenge, setChallenge] = useState<ActiveChallenge | null>(null);
   const [digits, setDigits] = useState<string[]>(['', '', '', '']);
   const [resendCooldown, setResendCooldown] = useState(0);
+
+  const [recoveryInput, setRecoveryInput] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [codeToShow, setCodeToShow] = useState<string | null>(null);
+  const [pendingSession, setPendingSession] = useState<AuthSessionResponse | null>(null);
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -69,7 +78,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
       setChallenge({
         challengeId: data.challengeId,
         email: data.email || email.trim(),
-        purpose: mode,
+        purpose: mode === 'register' ? 'register' : 'login',
         expiresAt: data.expiresAt || Date.now() + 5 * 60 * 1000,
         mailCode: data.mailCode,
       });
@@ -105,14 +114,52 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
         return;
       }
       setChallenge(null);
-      onAuthenticated({
+      const session: AuthSessionResponse = {
         token: data.token,
         user: data.user,
         email: data.email || challenge.email,
         preferences: data.preferences || {},
-      });
+      };
+      if (data.recoveryCode) {
+        // Conta criada: mostrar o código de recuperação UMA vez antes de entrar
+        setPendingSession(session);
+        setCodeToShow(data.recoveryCode);
+        return;
+      }
+      onAuthenticated(session);
     } catch {
       setError('Falha ao validar código. Verifique sua conexão.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleRecover = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setSubmitting(true);
+    try {
+      const res = await fetch(apiUrl('/api/account/recover-password'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: email.trim(),
+          recoveryCode: recoveryInput.trim(),
+          newPassword,
+        }),
+      });
+      const data = (await res.json()) as { ok?: boolean; recoveryCode?: string; error?: string };
+      if (!res.ok || !data.recoveryCode) {
+        setError(data.error || 'Não foi possível recuperar a senha.');
+        return;
+      }
+      setPassword('');
+      setNewPassword('');
+      setRecoveryInput('');
+      setPendingSession(null);
+      setCodeToShow(data.recoveryCode);
+    } catch {
+      setError('Sem comunicação com o servidor. Verifique sua internet.');
     } finally {
       setSubmitting(false);
     }
@@ -189,9 +236,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
       <div className="relative z-10 w-full max-w-[440px]">
         {/* Brand */}
         <div className="flex flex-col items-center text-center mb-7 space-y-2">
-          <div className="h-12 w-12 rounded-2xl bg-[#4F7CFF] text-white font-display font-bold text-xl flex items-center justify-center shadow-lg">
-            P
-          </div>
+          <img src={playvoiceLogo} alt="Logo do PlayVoice" className="h-20 w-20 rounded-[22px] shadow-lg" />
           <h1 className="font-display font-bold text-2xl text-white tracking-tight">PLAY<span className="pv-neon-text">VOICE</span> <span className="text-sm align-top text-[#8B95A7]">2.0</span></h1>
           <p className="text-sm text-[#8B95A7] max-w-xs">
             Comunicação gamer premium: voz online, salas, amigos, chamadas e música para o seu squad.
@@ -200,7 +245,86 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
 
         {/* Auth Card */}
         <div className="rounded-2xl bg-[#161A23] border border-white/[0.08] p-6 shadow-2xl space-y-5">
-          {!challenge ? (
+          {codeToShow ? (
+            <div className="space-y-4">
+              <RecoveryCodeCard
+                code={codeToShow}
+                title={pendingSession ? 'Conta criada! Seu código de recuperação' : 'Senha trocada! Seu código novo'}
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  const session = pendingSession;
+                  setCodeToShow(null);
+                  setPendingSession(null);
+                  if (session) onAuthenticated(session);
+                  else setMode('login');
+                }}
+                className="w-full py-2.5 rounded-xl bg-[#4F7CFF] hover:bg-[#628BFF] text-white text-sm font-semibold"
+              >
+                {pendingSession ? 'Guardei o código, entrar' : 'Guardei o código, ir para o login'}
+              </button>
+            </div>
+          ) : mode === 'recover' && !challenge ? (
+            <div className="space-y-4">
+              <button
+                type="button"
+                onClick={() => { setMode('login'); setError(null); }}
+                className="inline-flex items-center gap-1.5 text-xs text-[#8B95A7] hover:text-white"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" /> Voltar para entrar
+              </button>
+              <div>
+                <h2 className="font-display font-semibold text-white text-base">Esqueci minha senha</h2>
+                <p className="text-xs text-[#8B95A7] leading-relaxed mt-1">
+                  Não tem e-mail de recuperação no PlayVoice: a recuperação é pelo{' '}
+                  <strong className="text-[#E6E9F0]">código que você guardou</strong> quando criou a
+                  conta. Digite seu e-mail, o código e a nova senha.
+                </p>
+              </div>
+              <form onSubmit={handleRecover} className="space-y-3.5">
+                <label className="block space-y-1.5">
+                  <span className="text-xs text-[#94A3B8]">E-mail da conta</span>
+                  <input type="email" value={email} onChange={(e) => setEmail(e.target.value)}
+                    placeholder="voce@exemplo.com" required autoFocus
+                    className="w-full bg-[#11141B] border border-white/[0.09] rounded-xl px-3 py-2.5 text-sm text-white placeholder-[#5D6679] focus:outline-none focus:border-[#4F7CFF]" />
+                </label>
+                <label className="block space-y-1.5">
+                  <span className="text-xs text-[#94A3B8]">Código de recuperação guardado</span>
+                  <input type="text" value={recoveryInput} onChange={(e) => setRecoveryInput(e.target.value)}
+                    placeholder="XXXX-XXXX-XXXX-XXXX" required autoComplete="off"
+                    className="w-full bg-[#11141B] border border-white/[0.09] rounded-xl px-3 py-2.5 text-sm font-mono tracking-wider text-white placeholder-[#5D6679] focus:outline-none focus:border-[#4F7CFF]" />
+                </label>
+                <label className="block space-y-1.5">
+                  <span className="text-xs text-[#94A3B8]">Nova senha</span>
+                  <div className="relative">
+                    <input type={showNewPassword ? 'text' : 'password'} value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      placeholder="Mínimo 6 caracteres" minLength={6} required autoComplete="new-password"
+                      className="w-full bg-[#11141B] border border-white/[0.09] rounded-xl px-3 pr-11 py-2.5 text-sm text-white placeholder-[#5D6679] focus:outline-none focus:border-[#4F7CFF]" />
+                    <button type="button" onClick={() => setShowNewPassword((v) => !v)}
+                      aria-label={showNewPassword ? 'Esconder senha' : 'Ver minha senha'}
+                      title={showNewPassword ? 'Esconder senha' : 'Ver minha senha'}
+                      className="absolute right-1.5 top-1/2 -translate-y-1/2 h-8 w-8 grid place-items-center rounded-lg text-[#94A3B8] hover:text-white hover:bg-white/10">
+                      {showNewPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                </label>
+                {error && (
+                  <p role="alert" className="text-xs text-rose-300 bg-rose-500/10 border border-rose-500/25 rounded-lg px-3 py-2">{error}</p>
+                )}
+                <button type="submit" disabled={submitting}
+                  className="w-full py-2.5 rounded-xl bg-[#4F7CFF] hover:bg-[#628BFF] disabled:opacity-50 text-white text-sm font-semibold">
+                  {submitting ? 'Recuperando…' : 'Trocar minha senha'}
+                </button>
+                <p className="text-[11px] text-[#6B7689] leading-relaxed">
+                  O código vale uma vez só: ao trocar, você recebe um código novo pra guardar e as
+                  sessões antigas são encerradas. Perdeu o código e não está logado em nenhum
+                  aparelho? Aí não tem como recuperar — por isso guarda bem o código.
+                </p>
+              </form>
+            </div>
+          ) : !challenge ? (
             <>
               <div className="flex bg-[#11141B] p-1 rounded-xl">
                 <button
@@ -285,14 +409,24 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                   <div className="relative">
                     <Lock className="h-4 w-4 text-[#6B7689] absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
-                      type="password"
+                      type={showPassword ? 'text' : 'password'}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="Mínimo 6 caracteres"
                       minLength={6}
                       required
-                      className="w-full bg-[#11141B] border border-white/[0.09] rounded-xl pl-9 pr-3 py-2.5 text-sm text-white placeholder-[#5D6679] focus:outline-none focus:border-[#4F7CFF]"
+                      autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
+                      className="w-full bg-[#11141B] border border-white/[0.09] rounded-xl pl-9 pr-11 py-2.5 text-sm text-white placeholder-[#5D6679] focus:outline-none focus:border-[#4F7CFF]"
                     />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((v) => !v)}
+                      aria-label={showPassword ? 'Esconder senha' : 'Ver minha senha'}
+                      title={showPassword ? 'Esconder senha' : 'Ver minha senha'}
+                      className="absolute right-1.5 top-1/2 -translate-y-1/2 h-8 w-8 grid place-items-center rounded-lg text-[#94A3B8] hover:text-white hover:bg-white/10"
+                    >
+                      {showPassword ? <EyeOff className="h-4.5 w-4.5" /> : <Eye className="h-4.5 w-4.5" />}
+                    </button>
                   </div>
                 </label>
 
@@ -336,6 +470,15 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                         : 'Entrar e receber código'}
                   </span>
                 </button>
+                {mode === 'login' && (
+                  <button
+                    type="button"
+                    onClick={() => { setMode('recover'); setError(null); }}
+                    className="w-full text-center text-xs font-semibold text-[#8FB3FF] hover:text-white pt-1"
+                  >
+                    Esqueci minha senha
+                  </button>
+                )}
               </form>
 
               <p className="text-[11px] text-[#6B7689] text-center leading-relaxed">

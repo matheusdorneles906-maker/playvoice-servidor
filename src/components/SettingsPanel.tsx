@@ -14,7 +14,7 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import type { ActivityEntry, MemberStatus, UserProfile } from '../../shared/types';
+import type { UserProfile } from '../../shared/types';
 import { apiUrl } from '../lib/api';
 import { requestPushPermission } from '../lib/notifications';
 import {
@@ -23,18 +23,17 @@ import {
   type Personalization,
 } from '../lib/personalization';
 import { Avatar } from './Avatar';
+import { RecoveryCodeCard } from './RecoveryCodeCard';
 import { OwnerBadge, VerifiedBadge } from './VerifiedBadge';
 
 export interface ProfileSaveData {
   name: string;
   handle: string;
-  avatarColor: string;
-  status: MemberStatus;
-  activity: string;
   bio: string;
-  bannerColor: string;
   avatarUrl?: string;
   removeAvatar?: boolean;
+  bannerUrl?: string;
+  removeBanner?: boolean;
 }
 
 interface SettingsPanelProps {
@@ -144,25 +143,21 @@ export function SettingsPanel(props: SettingsPanelProps) {
   const [name, setName] = useState(user.name);
   const [handle, setHandle] = useState(user.handle);
   const [bio, setBio] = useState(user.bio || '');
-  const [activity, setActivity] = useState(user.activity || '');
-  const [status, setStatus] = useState<MemberStatus>(user.status);
-  const [avatarColor, setAvatarColor] = useState(user.avatarColor);
-  const [bannerColor, setBannerColor] = useState(user.bannerColor || '#8B5CF6');
   const [avatarPreview, setAvatarPreview] = useState<string | undefined>(user.avatarUrl);
   const [removeAvatar, setRemoveAvatar] = useState(false);
+  const [bannerPreview, setBannerPreview] = useState<string | undefined>(user.bannerUrl);
+  const [removeBanner, setRemoveBanner] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [stats, setStats] = useState<{
-    joinedAt: number | null;
-    servers: number;
-    friends: number;
-    messages: number;
-    activity: ActivityEntry[];
-  } | null>(null);
+  const [stats, setStats] = useState<{ joinedAt: number | null } | null>(null);
 
   // Conta
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [sessions, setSessions] = useState<{ createdAt: number; expiresAt: number; current: boolean }[]>([]);
+  const [hasRecoveryCode, setHasRecoveryCode] = useState<boolean | null>(null);
+  const [recoveryPassword, setRecoveryPassword] = useState('');
+  const [newRecoveryCode, setNewRecoveryCode] = useState<string | null>(null);
+  const [generatingCode, setGeneratingCode] = useState(false);
 
   // Áudio: teste de microfone real
   const [micLevel, setMicLevel] = useState<number | null>(null);
@@ -188,7 +183,13 @@ export function SettingsPanel(props: SettingsPanelProps) {
   }, [token]);
 
   useEffect(() => {
-    if (tab === 'conta') loadSessions();
+    if (tab === 'conta') {
+      loadSessions();
+      fetch(apiUrl('/api/account/recovery-code'), { headers: authHeaders })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => d && setHasRecoveryCode(Boolean(d.hasRecoveryCode)))
+        .catch(() => {});
+    }
   }, [tab, loadSessions]);
 
 
@@ -283,13 +284,47 @@ export function SettingsPanel(props: SettingsPanelProps) {
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
           {tab === 'perfil' && (
             <>
-              <div
-                className="rounded-3xl overflow-hidden border border-white/[0.08]"
-                style={{ background: `linear-gradient(120deg, ${bannerColor}, #EC4899)` }}
-              >
-                <div className="h-20" />
+              <div className="rounded-3xl overflow-hidden border border-white/[0.08]">
+                <label
+                  className="relative block h-28 cursor-pointer group"
+                  style={{
+                    background: bannerPreview && !removeBanner
+                      ? undefined
+                      : `linear-gradient(120deg, ${user.bannerColor || '#8B5CF6'}, #EC4899)`,
+                  }}
+                  title="Toque para colocar foto de capa da galeria"
+                >
+                  {bannerPreview && !removeBanner && (
+                    <img
+                      src={bannerPreview}
+                      alt="Foto de capa do perfil"
+                      className="absolute inset-0 h-full w-full object-cover"
+                    />
+                  )}
+                  <span className="absolute inset-0 flex items-center justify-center gap-2 bg-black/35 text-white text-xs font-semibold opacity-90">
+                    <ImagePlus className="h-4 w-4" />
+                    {bannerPreview && !removeBanner ? 'Trocar foto de capa' : 'Foto de capa da galeria'}
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="hidden"
+                    aria-label="Foto de capa da galeria"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!file) return;
+                      try {
+                        setBannerPreview(await fileToResizedDataUrl(file, 1200, 0.8));
+                        setRemoveBanner(false);
+                      } catch {
+                        onToast('Imagem inválida. Use JPG, PNG ou WEBP.', 'error');
+                      }
+                    }}
+                  />
+                </label>
                 <div className="bg-[#11141B]/90 backdrop-blur px-4 py-3 flex items-center gap-3">
-                  <Avatar name={name} src={removeAvatar ? undefined : avatarPreview} color={avatarColor} size="lg" status={status} />
+                  <Avatar name={name} src={removeAvatar ? undefined : avatarPreview} color={user.avatarColor} size="lg" status={user.status} />
                   <div className="min-w-0">
                     <div className="font-display font-bold text-white flex items-center gap-1.5 truncate">
                       {name}
@@ -306,21 +341,6 @@ export function SettingsPanel(props: SettingsPanelProps) {
                   </div>
                 </div>
               </div>
-
-              {stats && (
-                <div className="grid grid-cols-3 gap-2 text-center">
-                  {[
-                    { label: 'Servidores', value: stats.servers },
-                    { label: 'Amigos', value: stats.friends },
-                    { label: 'Mensagens', value: stats.messages },
-                  ].map((s) => (
-                    <div key={s.label} className="rounded-2xl bg-[#1C212C] border border-white/[0.07] py-3">
-                      <div className="font-display font-bold text-white text-lg tabular-nums">{s.value}</div>
-                      <div className="text-[11px] text-[#8B95A7]">{s.label}</div>
-                    </div>
-                  ))}
-                </div>
-              )}
 
               <div className="flex gap-2">
                 <label className="flex-1 flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-[#1C212C] border border-white/[0.08] text-xs font-medium text-white cursor-pointer">
@@ -354,6 +374,18 @@ export function SettingsPanel(props: SettingsPanelProps) {
                     Remover foto
                   </button>
                 )}
+                {bannerPreview && !removeBanner && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBannerPreview(undefined);
+                      setRemoveBanner(true);
+                    }}
+                    className="px-3 py-2.5 rounded-xl bg-rose-500/15 text-rose-300 text-xs font-medium"
+                  >
+                    Remover capa
+                  </button>
+                )}
               </div>
 
               <label className="block space-y-1.5">
@@ -368,32 +400,6 @@ export function SettingsPanel(props: SettingsPanelProps) {
                 <span className="text-xs text-[#94A3B8]">Biografia</span>
                 <textarea value={bio} onChange={(e) => setBio(e.target.value)} maxLength={180} rows={2} placeholder="Conta quem você é no jogo…" className={inputCls} />
               </label>
-              <div className="grid grid-cols-2 gap-3">
-                <label className="block space-y-1.5">
-                  <span className="text-xs text-[#94A3B8]">Status</span>
-                  <select value={status} onChange={(e) => setStatus(e.target.value as MemberStatus)} className={inputCls}>
-                    <option value="online">🟢 Online</option>
-                    <option value="playing">🎮 Em jogo</option>
-                    <option value="idle">🟡 Ausente</option>
-                    <option value="dnd">🔴 Ocupado</option>
-                    <option value="invisible">⚪ Invisível</option>
-                  </select>
-                </label>
-                <label className="block space-y-1.5">
-                  <span className="text-xs text-[#94A3B8]">Atividade / jogo atual</span>
-                  <input value={activity} onChange={(e) => setActivity(e.target.value)} maxLength={60} placeholder="Ex.: Free Fire com o squad" className={inputCls} />
-                </label>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <label className="flex items-center justify-between gap-2 text-xs text-[#94A3B8]">
-                  Cor do avatar
-                  <input type="color" value={avatarColor} onChange={(e) => setAvatarColor(e.target.value)} className="h-9 w-14 rounded-lg bg-transparent cursor-pointer" />
-                </label>
-                <label className="flex items-center justify-between gap-2 text-xs text-[#94A3B8]">
-                  Cor da capa do perfil
-                  <input type="color" value={bannerColor} onChange={(e) => setBannerColor(e.target.value)} className="h-9 w-14 rounded-lg bg-transparent cursor-pointer" />
-                </label>
-              </div>
               <button
                 type="button"
                 disabled={saving || !name.trim()}
@@ -402,13 +408,11 @@ export function SettingsPanel(props: SettingsPanelProps) {
                   const ok = await props.onSaveProfile({
                     name: name.trim(),
                     handle: handle.trim(),
-                    avatarColor,
-                    status,
-                    activity: activity.trim(),
                     bio: bio.trim(),
-                    bannerColor,
                     avatarUrl: removeAvatar ? undefined : avatarPreview,
                     removeAvatar,
+                    bannerUrl: removeBanner ? undefined : bannerPreview,
+                    removeBanner,
                   });
                   setSaving(false);
                   if (ok) onToast('Perfil atualizado!', 'success');
@@ -418,19 +422,6 @@ export function SettingsPanel(props: SettingsPanelProps) {
                 {saving ? 'Salvando…' : 'Salvar perfil'}
               </button>
 
-              {stats && stats.activity.length > 0 && (
-                <div className="space-y-2">
-                  <h3 className="text-xs font-semibold text-[#94A3B8]">Histórico de atividade</h3>
-                  {stats.activity.slice(0, 12).map((a) => (
-                    <div key={a.id} className="flex justify-between gap-3 text-xs px-3 py-2 rounded-xl bg-[#1C212C] border border-white/[0.06]">
-                      <span className="text-[#E6E9F0]">{a.label}</span>
-                      <span className="text-[#6B7689] shrink-0">
-                        {new Date(a.createdAt).toLocaleDateString('pt-BR')}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
             </>
           )}
 
@@ -673,6 +664,46 @@ export function SettingsPanel(props: SettingsPanelProps) {
                 className="w-full py-2.5 rounded-xl bg-[#4F7CFF] text-white text-sm font-semibold"
               >
                 Alterar senha
+              </button>
+              <h3 className="text-sm font-semibold text-white pt-1 flex items-center gap-2">
+                <ShieldCheck className="h-4 w-4" /> Código de recuperação
+              </h3>
+              <p className="text-[11px] text-[#8B95A7] leading-relaxed">
+                {hasRecoveryCode
+                  ? 'Você já tem um código guardado. Gerar um novo invalida o antigo na hora.'
+                  : 'Você ainda não tem código de recuperação. Gere um agora e guarda — é ele que salva sua conta se esquecer a senha (não tem e-mail de recuperação).'}
+              </p>
+              {newRecoveryCode && <RecoveryCodeCard code={newRecoveryCode} title="Seu código novo de recuperação" />}
+              <input type="password" value={recoveryPassword} onChange={(e) => setRecoveryPassword(e.target.value)} placeholder="Confirme sua senha" className={inputCls} />
+              <button
+                type="button"
+                disabled={generatingCode || !recoveryPassword}
+                onClick={async () => {
+                  setGeneratingCode(true);
+                  try {
+                    const res = await fetch(apiUrl('/api/account/recovery-code'), {
+                      method: 'POST',
+                      headers: authHeaders,
+                      body: JSON.stringify({ password: recoveryPassword }),
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (res.ok && data.recoveryCode) {
+                      setNewRecoveryCode(data.recoveryCode);
+                      setHasRecoveryCode(true);
+                      setRecoveryPassword('');
+                      onToast('Código novo gerado — guarda ele!', 'success');
+                    } else {
+                      onToast(data.error || 'Não foi possível gerar o código.', 'error');
+                    }
+                  } catch {
+                    onToast('Sem conexão com o servidor.', 'error');
+                  } finally {
+                    setGeneratingCode(false);
+                  }
+                }}
+                className="w-full py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-[#1A1205] text-sm font-bold"
+              >
+                {generatingCode ? 'Gerando…' : hasRecoveryCode ? 'Gerar código novo' : 'Gerar meu código de recuperação'}
               </button>
               <h3 className="text-sm font-semibold text-white pt-1">Sessões conectadas</h3>
               {sessions.length === 0 && <p className="text-xs text-[#8B95A7]">Carregando sessões…</p>}

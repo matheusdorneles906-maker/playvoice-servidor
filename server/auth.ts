@@ -6,6 +6,7 @@ export interface StoredAccount {
   userId: string;
   email: string;
   passwordHash: string; // format: scrypt:<saltHex>:<hashHex>
+  recoveryCodeHash?: string; // hash scrypt do código de recuperação (uso único)
   createdAt: number;
   lastLoginAt: number;
   preferences: AccountPreferences;
@@ -172,4 +173,23 @@ export function refreshOtpChallenge(
 
 export function deleteOtpChallenge(id: string): void {
   challenges.delete(id);
+}
+
+// ---------- Código de recuperação de senha ----------
+// Sem e-mail real no sistema: a recuperação é por um código forte que a
+// pessoa guarda. Só o hash fica no servidor; o código vale uma vez só.
+const RECOVERY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // sem 0/O/1/I
+export function normalizeRecoveryCode(code: unknown): string {
+  return typeof code === 'string' ? code.toUpperCase().replace(/[^A-Z0-9]/g, '') : '';
+}
+export function generateRecoveryCode(): { code: string; codeHash: string } {
+  let raw = '';
+  for (let i = 0; i < 16; i++) raw += RECOVERY_ALPHABET[crypto.randomInt(0, RECOVERY_ALPHABET.length)];
+  const code = raw.replace(/(.{4})(?=.)/g, '$1-');
+  return { code, codeHash: hashPassword(raw) };
+}
+export function verifyRecoveryCode(code: unknown, storedHash: string | undefined): boolean {
+  const normalized = normalizeRecoveryCode(code);
+  if (!storedHash || normalized.length !== 16) return false;
+  return verifyPassword(normalized, storedHash);
 }

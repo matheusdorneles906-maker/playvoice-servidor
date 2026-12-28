@@ -29,6 +29,8 @@ import {
   OTP_TTL_MS,
   SESSION_TTL_MS,
   createSessionToken,
+  generateRecoveryCode,
+  verifyRecoveryCode,
   deleteOtpChallenge,
   getOtpChallenge,
   hashPassword,
@@ -833,7 +835,7 @@ app.put('/api/spotify/player/volume', async (req, res) => {
 // ---------- Connectivity Health Check & Account Auth Routes ----------
 
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, app: 'playvoice', version: '2.0.7', serverTime: Date.now() });
+  res.json({ ok: true, app: 'playvoice', version: '2.0.8', serverTime: Date.now() });
 });
 
 app.post('/api/account/register', (req, res) => {
@@ -1000,6 +1002,7 @@ app.post('/api/account/verify', (req, res) => {
   }
 
   const now = Date.now();
+  let recoveryCodeToShow: string | undefined;
   let user: UserProfile | undefined;
   let account = challenge.accountId
     ? store.state.accounts.find((a) => a.id === challenge.accountId)
@@ -1036,11 +1039,14 @@ app.post('/api/account/verify', (req, res) => {
       broadcastServerUpdated(primary);
     }
 
+    const recovery = generateRecoveryCode();
+    recoveryCodeToShow = recovery.code;
     account = {
       id: makeId('acc'),
       userId,
       email: challenge.email,
       passwordHash: challenge.pendingUser.passwordHash,
+      recoveryCodeHash: recovery.codeHash,
       createdAt: now,
       lastLoginAt: now,
       preferences: {
@@ -1087,6 +1093,7 @@ app.post('/api/account/verify', (req, res) => {
     user,
     email: account.email,
     preferences: account.preferences || {},
+    ...(recoveryCodeToShow ? { recoveryCode: recoveryCodeToShow } : {}),
   });
 });
 
@@ -1202,6 +1209,92 @@ app.post('/api/account/password', (req, res) => {
   store.scheduleSave();
   store.logActivity(user.id, 'security', 'Senha alterada');
   res.json({ ok: true });
+});
+
+// Código de recuperação: ver se já tem um (sem mostrar o código)
+app.get('/api/account/recovery-code', (req, res) => {
+  const user = getRequestUser(req);
+  const account = user ? store.findAccountByUserId(user.id) : undefined;
+  if (!user || !account) {
+    res.status(401).json({ error: 'Sessão inválida.' });
+    return;
+  }
+  res.json({ hasRecoveryCode: Boolean(account.recoveryCodeHash) });
+});
+
+// Logado, gerar código novo (confirma a senha; invalida o antigo)
+app.post('/api/account/recovery-code', (req, res) => {
+  const user = getRequestUser(req);
+  const account = user ? store.findAccountByUserId(user.id) : undefined;
+  if (!user || !account) {
+    res.status(401).json({ error: 'Sessão inválida.' });
+    return;
+  }
+  if (rateLimited(`recovery-new:${user.id}`, 10, 60 * 60 * 1000)) {
+    res.status(429).json({ error: 'Muitas tentativas. Aguarde um pouco.' });
+    return;
+  }
+  const password = typeof req.body?.password === 'string' ? req.body.password : '';
+  if (!verifyPassword(password, account.passwordHash)) {
+    res.status(401).json({ error: 'Senha incorreta. Confirme sua senha para gerar o código.' });
+    return;
+  }
+  const recovery = generateRecoveryCode();
+  account.recoveryCodeHash = recovery.codeHash;
+  store.scheduleSave();
+  store.logActivity(user.id, 'security', 'Gerou um novo código de recuperação');
+  res.json({ ok: true, recoveryCode: recovery.code });
+});
+
+// Esqueci minha senha: e-mail + código de recuperação guardado + nova senha.
+// Sem e-mail real no sistema — não fingimos envio de e-mail.
+app.post('/api/account/recover-password', (req, res) => {
+  const email = normalizeEmail(req.body?.email);
+  if (
+    rateLimited(`recover:${req.ip}`, 20, 15 * 60 * 1000) ||
+    rateLimited(`recover:${req.ip}:${email}`, 8, 15 * 60 * 1000)
+  ) {
+    res.status(429).json({ error: 'Muitas tentativas de recuperação. Aguarde alguns minutos e tente de novo.' });
+    return;
+  }
+  const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
+  if (!isValidEmail(email) || !req.body?.recoveryCode) {
+    res.status(400).json({ error: 'Informe seu e-mail e o código de recuperação que você guardou.' });
+    return;
+  }
+  if (newPassword.length < 6 || newPassword.length > 128) {
+    res.status(400).json({ error: 'A nova senha precisa ter pelo menos 6 caracteres.' });
+    return;
+  }
+  const account = store.findAccountByEmail(email);
+  // Erro genérico: não revela se foi o e-mail ou o código que não conferiu
+  if (!account || !verifyRecoveryCode(req.body.recoveryCode, account.recoveryCodeHash)) {
+    res.status(401).json({
+      error: 'E-mail ou código de recuperação não confere. Confira os dois e tente de novo.',
+    });
+    return;
+  }
+  const user = store.state.users.find((u) => u.id === account.userId);
+  if (user && isBannedAccount(user.id)) {
+    res.status(403).json({ error: bannedMessage(user), banned: true });
+    return;
+  }
+  // Código de uso único: troca a senha e já gera um código novo
+  const recovery = generateRecoveryCode();
+  account.passwordHash = hashPassword(newPassword);
+  account.recoveryCodeHash = recovery.codeHash;
+  // Revoga todas as sessões antigas e derruba conexões abertas
+  store.state.sessions = store.state.sessions.filter((x) => x.userId !== account.userId);
+  const socketSet = clients.get(account.userId);
+  if (socketSet) {
+    for (const client of Array.from(socketSet)) {
+      try { client.ws.close(4001, 'senha recuperada'); } catch {}
+    }
+    clients.delete(account.userId);
+  }
+  store.scheduleSave();
+  store.logActivity(account.userId, 'security', 'Senha recuperada com código de recuperação');
+  res.json({ ok: true, recoveryCode: recovery.code });
 });
 
 // Estatísticas reais de participação + histórico

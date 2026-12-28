@@ -278,6 +278,7 @@ export interface AuthSessionResponse {
   user: UserProfile;
   email: string;
   preferences: AccountPreferences;
+  recoveryCode?: string; // só na criação da conta: mostrar uma vez e guardar
 }
 
 export const PERMISSION_LABELS: Record<PermissionKey, string> = {
