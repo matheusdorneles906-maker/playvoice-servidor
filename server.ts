@@ -833,7 +833,7 @@ app.put('/api/spotify/player/volume', async (req, res) => {
 // ---------- Connectivity Health Check & Account Auth Routes ----------
 
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, app: 'playvoice', version: '2.0.6', serverTime: Date.now() });
+  res.json({ ok: true, app: 'playvoice', version: '2.0.7', serverTime: Date.now() });
 });
 
 app.post('/api/account/register', (req, res) => {
